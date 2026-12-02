@@ -450,6 +450,8 @@ public class AndroidPlayerController {
         if (ExternalAndroidPlayer.LOCAL_TARGET_ID.equals(playbackTargetId)) {
             runOnMainThread(() -> {
                 if (internalExoPlayer != null) {
+                    // A stopped player only plays again after prepare
+                    if (internalExoPlayer.getPlaybackState() == Player.STATE_IDLE) internalExoPlayer.prepare();
                     internalExoPlayer.play();
                 }
             });
@@ -473,6 +475,8 @@ public class AndroidPlayerController {
             runOnMainThread(() -> {
                 if (internalExoPlayer != null) {
                     internalExoPlayer.stop();
+                    // Play after the queue ends would otherwise prepare at the track's end and stop again at once
+                    internalExoPlayer.seekToDefaultPosition();
                 }
                 usbOutputFormat.clear();
             });
