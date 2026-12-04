@@ -1,6 +1,11 @@
 package apincer.android.mmate.ui
 
+import android.Manifest
+import android.content.pm.PackageManager
 import android.os.Bundle
+import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.appcompat.app.AppCompatDelegate
@@ -15,6 +20,21 @@ import apincer.music.core.Settings
 import apincer.android.mmate.service.PlayerSongMonitor
 
 class SettingsActivity : ComponentActivity() {
+    private var carAutoPlay by mutableStateOf(false)
+
+    /** The car's connect broadcast names the device only with this permission; without it the switch would do nothing. */
+    private val bluetoothPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (!granted) {
+            setPlayWhenCarConnects(false)
+            Toast.makeText(this, "To play when the car connects, allow Nearby devices for MusicMate in Android settings.", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun setPlayWhenCarConnects(enabled: Boolean) {
+        carAutoPlay = enabled
+        PreferenceManager.getDefaultSharedPreferences(this).edit().putBoolean(Constants.PREF_PLAY_WHEN_CAR_CONNECTS, enabled).apply()
+    }
+
 
     override fun onCreate(savedInstanceState: Bundle?) {
         AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_YES)
@@ -22,6 +42,7 @@ class SettingsActivity : ComponentActivity() {
         WindowCompat.setDecorFitsSystemWindows(window, false)
 
         val prefs = PreferenceManager.getDefaultSharedPreferences(this)
+        carAutoPlay = prefs.getBoolean(Constants.PREF_PLAY_WHEN_CAR_CONNECTS, false)
 
         setContent {
             var playerSongDetection by remember {
@@ -139,6 +160,12 @@ class SettingsActivity : ComponentActivity() {
                     onRendererVolumeLimitChange = { percent ->
                         rendererVolumeLimit = percent
                         Settings.setRendererVolumeLimit(this@SettingsActivity, percent)
+                    },
+                    playWhenCarConnects = carAutoPlay,
+                    onPlayWhenCarConnectsChange = { enabled ->
+                        setPlayWhenCarConnects(enabled)
+                        if (enabled && ContextCompat.checkSelfPermission(this@SettingsActivity, Manifest.permission.BLUETOOTH_CONNECT)
+                            != PackageManager.PERMISSION_GRANTED) bluetoothPermission.launch(Manifest.permission.BLUETOOTH_CONNECT)
                     },
                     onBackClick = { finish() }
                 )

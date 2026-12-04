@@ -57,6 +57,8 @@ fun SettingsScreen(
     onRendererVolumeLimitChange: (Int) -> Unit = {},
     playerSongDetection: Boolean = false,
     onPlayerSongDetectionChange: (Boolean) -> Unit = {},
+    playWhenCarConnects: Boolean = false,
+    onPlayWhenCarConnectsChange: (Boolean) -> Unit = {},
     onBackClick: () -> Unit
 ) {
     val scrollState = rememberScrollState()
@@ -278,6 +280,18 @@ fun SettingsScreen(
                     options = listOf(60 to "60%", 70 to "70%", 80 to "80%", 90 to "90%", 100 to "100%"),
                     selected = { rendererVolumeLimit == it },
                     onSelect = onRendererVolumeLimitChange
+                )
+            }
+
+            SettingsCard(
+                title = "IN THE CAR",
+                modifier = if (useTwoColumns) Modifier.weight(1f) else Modifier.fillMaxWidth()
+            ) {
+                SettingsSwitchRow(
+                    title = "Play when the car connects",
+                    subtitle = "When your car's Bluetooth connects, continue the paused song once the car's audio is ready, through Android Auto or the car's Bluetooth. Never through the phone speaker.",
+                    checked = playWhenCarConnects,
+                    onCheckedChange = onPlayWhenCarConnectsChange
                 )
             }
 

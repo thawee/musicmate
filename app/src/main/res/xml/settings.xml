@@ -38,15 +38,6 @@
 
     </PreferenceCategory>
 
-    <PreferenceCategory
-        android:title="In the car">
-        <SwitchPreferenceCompat
-            android:key="preference_play_when_car_connects"
-            android:summary="When your car connects, continue the paused song once the car's audio is ready (Bluetooth or Android Auto)."
-            android:title="Play when the car connects"
-            android:defaultValue="false"/>
-    </PreferenceCategory>
-
 
     <!--
     <PreferenceCategory
