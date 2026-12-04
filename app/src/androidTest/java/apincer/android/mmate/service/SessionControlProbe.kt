@@ -4,7 +4,10 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.ServiceConnection
+import android.media.browse.MediaBrowser
 import android.media.session.MediaController
+import android.os.Bundle
+import android.service.media.MediaBrowserService
 import android.os.IBinder
 import androidx.media3.session.MediaSession
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -193,6 +196,47 @@ class SessionControlProbe {
         } finally {
             instrumentation.runOnMainSync {
                 service.stopPlaying()
+                if (originalQueue.isEmpty()) tracks.forEach { queue.removeTrackById(it.id) } else queue.setPlayingQueue(originalQueue)
+            }
+        }
+    }
+
+    @Test
+    fun systemResumeBrowser_connectsAndFindsThePlayableSong() {
+        val tracks = probeTracks().take(1)
+        val queue = service.queueManager
+        val originalQueue = queue.songs.toList()
+        try {
+            instrumentation.runOnMainSync {
+                queue.setPlayingQueue(tracks)
+                queue.setPlaybackTrack(tracks[0])
+            }
+            val root = CompletableFuture<String>()
+            val children = CompletableFuture<List<MediaBrowser.MediaItem>>()
+            lateinit var browser: MediaBrowser
+            instrumentation.runOnMainSync {
+                browser = MediaBrowser(context, ComponentName(context, MusicMateServiceImpl::class.java), object : MediaBrowser.ConnectionCallback() {
+                    override fun onConnected() {
+                        root.complete(browser.root)
+                        browser.subscribe(browser.root, object : MediaBrowser.SubscriptionCallback() {
+                            override fun onChildrenLoaded(parentId: String, items: List<MediaBrowser.MediaItem>) { children.complete(items) }
+                            override fun onError(parentId: String) { children.completeExceptionally(IllegalStateException("children refused")) }
+                        })
+                    }
+                    override fun onConnectionFailed() { root.completeExceptionally(IllegalStateException("connection refused")) }
+                }, Bundle().apply { putBoolean(MediaBrowserService.BrowserRoot.EXTRA_RECENT, true) })
+                browser.connect()
+            }
+            try {
+                assertEquals("root", root.get(15, TimeUnit.SECONDS))
+                val items = children.get(15, TimeUnit.SECONDS)
+                assertEquals(listOf(tracks[0].id.toString()), items.map { it.mediaId })
+                assertTrue("the resume card needs a playable song", items[0].isPlayable)
+            } finally {
+                instrumentation.runOnMainSync { browser.disconnect() }
+            }
+        } finally {
+            instrumentation.runOnMainSync {
                 if (originalQueue.isEmpty()) tracks.forEach { queue.removeTrackById(it.id) } else queue.setPlayingQueue(originalQueue)
             }
         }

@@ -84,6 +84,7 @@ public class MusicMateServiceImpl extends MediaLibraryService implements Playbac
     public static final String CHANNEL_ID = "musicmate_service_channel";
     public static final int SERVICE_ID = 1;
     private static final long RESUME_END_MARGIN_MS = 5_000;
+    private static final String LIBRARY_ROOT_ID = "root";
 
 
 
@@ -467,6 +468,34 @@ public class MusicMateServiceImpl extends MediaLibraryService implements Playbac
                             ? "MusicMate (its notification, or a key that started it)" : controller.getPackageName();
                 }
 
+                /** Older media clients, such as the system's resume card, refuse a library without a root. */
+                @Override
+                public ListenableFuture<androidx.media3.session.LibraryResult<androidx.media3.common.MediaItem>> onGetLibraryRoot(
+                        MediaLibrarySession session, MediaSession.ControllerInfo browser, @Nullable MediaLibraryService.LibraryParams params) {
+                    androidx.media3.common.MediaMetadata folder = new androidx.media3.common.MediaMetadata.Builder()
+                            .setIsBrowsable(true).setIsPlayable(false).build();
+                    return com.google.common.util.concurrent.Futures.immediateFuture(androidx.media3.session.LibraryResult.ofItem(
+                            new androidx.media3.common.MediaItem.Builder().setMediaId(LIBRARY_ROOT_ID).setMediaMetadata(folder).build(), params));
+                }
+
+                /** The root holds only the song Play would resume, which the resume card shows; there is nothing to browse. */
+                @Override
+                public ListenableFuture<androidx.media3.session.LibraryResult<com.google.common.collect.ImmutableList<androidx.media3.common.MediaItem>>> onGetChildren(
+                        MediaLibrarySession session, MediaSession.ControllerInfo browser, String parentId, int page, int pageSize,
+                        @Nullable MediaLibraryService.LibraryParams params) {
+                    SettableFuture<androidx.media3.session.LibraryResult<com.google.common.collect.ImmutableList<androidx.media3.common.MediaItem>>> result = SettableFuture.create();
+                    queueManager.whenLoaded(() -> {
+                        Track track = getNowPlayingSong();
+                        if (track == null) track = queueManager.getCurrentTrack();
+                        com.google.common.collect.ImmutableList<androidx.media3.common.MediaItem> items =
+                                track == null || !LIBRARY_ROOT_ID.equals(parentId) || page > 0
+                                        ? com.google.common.collect.ImmutableList.of()
+                                        : com.google.common.collect.ImmutableList.of(resumeItem(track));
+                        result.set(androidx.media3.session.LibraryResult.ofItemList(items, params));
+                    });
+                    return result;
+                }
+
                 @Override
                 public ListenableFuture<MediaSession.MediaItemsWithStartPosition> onPlaybackResumption(
                         MediaSession session, MediaSession.ControllerInfo controller, boolean isForPlayback) {
@@ -791,6 +820,15 @@ public class MusicMateServiceImpl extends MediaLibraryService implements Playbac
                     List.of(androidPlayer.mediaItemFor(track, isForPlayback)), 0, startMs > 0 ? startMs : androidx.media3.common.C.TIME_UNSET));
         }));
         return result;
+    }
+
+    private static androidx.media3.common.MediaItem resumeItem(Track track) {
+        return new androidx.media3.common.MediaItem.Builder()
+                .setMediaId(String.valueOf(track.getId()))
+                .setMediaMetadata(new androidx.media3.common.MediaMetadata.Builder()
+                        .setTitle(track.getTitle()).setArtist(track.getArtist()).setAlbumTitle(track.getAlbum())
+                        .setIsBrowsable(false).setIsPlayable(true).build())
+                .build();
     }
 
     @Override
@@ -2117,7 +2155,8 @@ public class MusicMateServiceImpl extends MediaLibraryService implements Playbac
     @Nullable
     @Override
     public IBinder onBind(Intent intent) {
-        if (intent != null && MediaLibraryService.SERVICE_INTERFACE.equals(intent.getAction())) {
+        // The app's own screens bind without an action; every media client, old or new, binds with one
+        if (intent != null && intent.getAction() != null) {
             return super.onBind(intent);
         }
         return new MusicMateServiceImplBinder();
