@@ -55,12 +55,16 @@ class SessionControlProbe {
         }
         check(context.bindService(Intent(context, MusicMateServiceImpl::class.java), connection, Context.BIND_AUTO_CREATE))
         service = bound.get(30, TimeUnit.SECONDS)
+        // The saved queue loads in the background; a copy taken earlier is empty and each test's restore would wipe it
+        CompletableFuture<Unit>().also { loaded -> service.queueManager.whenLoaded { loaded.complete(Unit) } }.get(30, TimeUnit.SECONDS)
     }
 
     @After
     fun unbind() {
         if (!::service.isInitialized) return
         instrumentation.runOnMainSync { service.stopPlaying() }
+        // The queue saves with apply(); the runner kills the app right after the last test, before the restore reaches disk
+        context.getSharedPreferences("mmate_playing_queue", Context.MODE_PRIVATE).edit().commit()
         context.unbindService(connection)
         directory.deleteRecursively()
     }

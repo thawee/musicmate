@@ -41,6 +41,8 @@ class LocalQueueCompletionProbe {
         val intent = Intent(context, MusicMateServiceImpl::class.java)
         check(context.bindService(intent, connection, Context.BIND_AUTO_CREATE))
         val service = bound.get(30, TimeUnit.SECONDS)
+        // The saved queue loads in the background; a copy taken earlier is empty and the restore below would wipe it
+        CompletableFuture<Unit>().also { loaded -> service.queueManager.whenLoaded { loaded.complete(Unit) } }.get(30, TimeUnit.SECONDS)
         val directory = File(context.cacheDir, "local-queue-probe").apply { mkdirs() }
         val tracks = (1L..3L).map { id ->
             val file = File(directory, "$id.wav")
@@ -107,6 +109,8 @@ class LocalQueueCompletionProbe {
                 queue.setRepeatMode(originalRepeat)
                 queue.setShuffle(originalShuffle)
             }
+            // The queue saves with apply(); the runner kills the app right after the test, before the restore reaches disk
+            context.getSharedPreferences("mmate_playing_queue", Context.MODE_PRIVATE).edit().commit()
             context.unbindService(connection)
             directory.deleteRecursively()
         }
