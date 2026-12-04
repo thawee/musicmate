@@ -29,7 +29,10 @@ class CarDspSettings(
     val crossfeed: Boolean = false,
     /** Stereo only, in [0, DspChain.MAX_DELAY_MS]: delays the side the sound reaches first. */
     val leftDelayMs: Double = 0.0,
-    val rightDelayMs: Double = 0.0
+    val rightDelayMs: Double = 0.0,
+    /** Road-noise lift and bass shelf from [DriveLoudness]; outside the automatic preamp, so the limiter catches peaks. */
+    val driveLiftDb: Double = 0.0,
+    val driveBassDb: Double = 0.0
 ) {
     val bands: List<PeqBand> = bands.toList()
     val leftBands: List<PeqBand> = leftBands.toList()
@@ -40,7 +43,11 @@ class CarDspSettings(
     fun with(shared: List<PeqBand> = emptyList(), compress: Boolean = this.compress,
              requestedPreampDb: Double = this.requestedPreampDb, crossfeed: Boolean = this.crossfeed) =
         CarDspSettings(bands + shared, compress, requestedPreampDb, leftBands, rightBands, balanceDb, monoBands,
-            crossfeed, leftDelayMs, rightDelayMs)
+            crossfeed, leftDelayMs, rightDelayMs, driveLiftDb, driveBassDb)
+
+    /** This correction at [step] of [DriveLoudness]; step 0 drops any drive gain. */
+    fun driven(step: Int) = CarDspSettings(bands, compress, requestedPreampDb, leftBands, rightBands, balanceDb, monoBands,
+        crossfeed, leftDelayMs, rightDelayMs, step * DriveLoudness.LIFT_DB_PER_STEP, step * DriveLoudness.BASS_DB_PER_STEP)
 }
 
 /**
@@ -59,8 +66,21 @@ object CarDsp {
     @JvmStatic
     fun effectiveTarget(): CarDspSettings? = effectiveTarget(HeadphoneDsp.current)
 
-    internal fun effectiveTarget(headphone: HeadphoneDsp.Selection): CarDspSettings? =
-        if (headphone.handlesRoute) headphone.settings else target.takeIf { headphone.speakerEligible }
+    internal fun effectiveTarget(headphone: HeadphoneDsp.Selection, driveStep: Int = DriveLoudness.step): CarDspSettings? {
+        if (headphone.handlesRoute) return headphone.settings
+        if (!headphone.speakerEligible) return null
+        val base = target
+        if (driveStep == 0) return base
+        val cached = drivenCache
+        if (cached != null && cached.base === base && cached.step == driveStep) return cached.settings
+        // One instance per (target, step): a new object every block would restart the crossfade each time
+        return (base ?: NEUTRAL).driven(driveStep).also { drivenCache = Driven(base, driveStep, it) }
+    }
+
+    private class Driven(val base: CarDspSettings?, val step: Int, val settings: CarDspSettings)
+    @Volatile
+    private var drivenCache: Driven? = null
+    private val NEUTRAL = CarDspSettings(emptyList())
 
     /** Call with the devices Android routes media to. */
     @JvmStatic

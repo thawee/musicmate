@@ -30,6 +30,50 @@ class SettingsActivity : ComponentActivity() {
         }
     }
 
+    private var speedLoudness by mutableStateOf(false)
+
+    private val locationPermission = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted ->
+        if (granted[Manifest.permission.ACCESS_FINE_LOCATION] == true) backgroundLocationPermission.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+        else refuseLouderAtSpeed()
+    }
+
+    /** Android asks for this one on its own, on a settings page, after the foreground grant. */
+    private val backgroundLocationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (!granted) refuseLouderAtSpeed()
+    }
+
+    private fun refuseLouderAtSpeed() {
+        setLouderAtSpeed(false)
+        Toast.makeText(this, "To raise the volume at speed, set Location to Allow all the time for MusicMate in Android settings.", Toast.LENGTH_LONG).show()
+    }
+
+    private fun setLouderAtSpeed(enabled: Boolean) {
+        speedLoudness = enabled
+        PreferenceManager.getDefaultSharedPreferences(this).edit().putBoolean(Constants.PREF_LOUDER_AT_SPEED, enabled).apply()
+    }
+
+    private fun granted(permission: String) = ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED
+
+    /** Google Play requires this notice before the location request; it says what is read, when and why. */
+    private fun requestLouderAtSpeed() {
+        if (granted(Manifest.permission.ACCESS_FINE_LOCATION) && granted(Manifest.permission.ACCESS_BACKGROUND_LOCATION)) {
+            setLouderAtSpeed(true)
+            return
+        }
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Use location for Louder at speed")
+            .setMessage("MusicMate reads your location to know how fast the car is going, while music plays through your car, " +
+                "even when the app is closed or the screen is off. It uses the speed only to raise volume and bass as road noise grows. " +
+                "Location is not stored and never leaves your phone.\n\nOn the next screens, allow location, then choose \"Allow all the time\".")
+            .setPositiveButton("Continue") { _, _ ->
+                setLouderAtSpeed(true)
+                if (granted(Manifest.permission.ACCESS_FINE_LOCATION)) backgroundLocationPermission.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+                else locationPermission.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+            }
+            .setNegativeButton("No thanks", null)
+            .show()
+    }
+
     private fun setPlayWhenCarConnects(enabled: Boolean) {
         carAutoPlay = enabled
         PreferenceManager.getDefaultSharedPreferences(this).edit().putBoolean(Constants.PREF_PLAY_WHEN_CAR_CONNECTS, enabled).apply()
@@ -43,6 +87,7 @@ class SettingsActivity : ComponentActivity() {
 
         val prefs = PreferenceManager.getDefaultSharedPreferences(this)
         carAutoPlay = prefs.getBoolean(Constants.PREF_PLAY_WHEN_CAR_CONNECTS, false)
+        speedLoudness = prefs.getBoolean(Constants.PREF_LOUDER_AT_SPEED, false)
 
         setContent {
             var playerSongDetection by remember {
@@ -167,6 +212,8 @@ class SettingsActivity : ComponentActivity() {
                         if (enabled && ContextCompat.checkSelfPermission(this@SettingsActivity, Manifest.permission.BLUETOOTH_CONNECT)
                             != PackageManager.PERMISSION_GRANTED) bluetoothPermission.launch(Manifest.permission.BLUETOOTH_CONNECT)
                     },
+                    louderAtSpeed = speedLoudness,
+                    onLouderAtSpeedChange = { enabled -> if (enabled) requestLouderAtSpeed() else setLouderAtSpeed(false) },
                     onBackClick = { finish() }
                 )
             }

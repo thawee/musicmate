@@ -59,6 +59,8 @@ fun SettingsScreen(
     onPlayerSongDetectionChange: (Boolean) -> Unit = {},
     playWhenCarConnects: Boolean = false,
     onPlayWhenCarConnectsChange: (Boolean) -> Unit = {},
+    louderAtSpeed: Boolean = false,
+    onLouderAtSpeedChange: (Boolean) -> Unit = {},
     onBackClick: () -> Unit
 ) {
     val scrollState = rememberScrollState()
@@ -292,6 +294,12 @@ fun SettingsScreen(
                     subtitle = "When your car's Bluetooth connects, continue the paused song once the car's audio is ready, through Android Auto or the car's Bluetooth. Never through the phone speaker.",
                     checked = playWhenCarConnects,
                     onCheckedChange = onPlayWhenCarConnectsChange
+                )
+                SettingsSwitchRow(
+                    title = "Louder at speed",
+                    subtitle = "Raises volume and bass in small steps, up to 4 dB each, as the car goes faster and road noise grows. Reads GPS speed only while music plays through the car.",
+                    checked = louderAtSpeed,
+                    onCheckedChange = onLouderAtSpeedChange
                 )
             }
 

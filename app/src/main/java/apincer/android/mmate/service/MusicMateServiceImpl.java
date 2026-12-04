@@ -569,6 +569,8 @@ public class MusicMateServiceImpl extends MediaLibraryService implements Playbac
     public static final String ACTION_PLAY_WHEN_CAR_READY = "apincer.android.mmate.action.PLAY_WHEN_CAR_READY";
     /** Debug builds only: treat the route as the car after this many ms, to test the wait on an emulator. */
     public static final String EXTRA_TEST_CAR_READY_AFTER_MS = "test_car_ready_after_ms";
+    /** Debug builds only: with extra "car" true, louder-at-speed treats the route as the car, since an emulator has none. */
+    public static final String ACTION_TEST_DRIVE_CAR = "apincer.android.mmate.action.TEST_DRIVE_CAR";
     /** Wireless Android Auto takes a while after the hands-free link to carry media. */
     private static final long CAR_READY_TIMEOUT_MS = 90_000;
     private static final long CAR_READY_POLL_MS = 1_000;
@@ -607,6 +609,11 @@ public class MusicMateServiceImpl extends MediaLibraryService implements Playbac
 
                 case ACTION_PLAY_WHEN_CAR_READY:
                     playWhenCarReady(intent);
+                    break;
+                case ACTION_TEST_DRIVE_CAR:
+                    if ((getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0 && androidPlayer != null) {
+                        androidPlayer.setTestDriveCarRoute(intent.getBooleanExtra("car", false));
+                    }
                     break;
 
                 // --- Server Actions ---

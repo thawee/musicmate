@@ -1750,4 +1750,14 @@ The user chose to build all five open items, in this order, each in its own comm
 - [x] Play when the car connects: an opt-in setting, off by default. When the car's hands-free link connects, wait until media audio routes to the car (Bluetooth or Android Auto), then send MusicMate its own Play key so the saved pause point resumes.
 - [x] Unit tests for the route and reconnect decisions, and emulator checks of the cold start (foreground held 30 s, resumed at the saved point) and the 90 s timeout (left the foreground, nothing played).
 - [ ] (waiting on user: in-car check that the song resumes through the car, not the phone speaker, and that Android Auto's own auto-start app does not take over the audio.)
-- [ ] Speed-following loudness from GPS speed, in both the GitHub and Play builds (user decision 2026-12-04). Location is read only while music plays to a car route, with "Allow all the time" asked when the feature is turned on.
+- [x] Speed-following loudness from GPS speed, in both the GitHub and Play builds (user decision 2026-12-04). Location is read only while music plays to a car route, with "Allow all the time" asked when the feature is turned on.
+- [x] Research: any foreground service lifts the location throttle, and "Allow all the time" lets fixes reach a mediaPlayback-only service, so no `location` service type is needed. Play needs the background-location form; the user chose both builds anyway (2026-12-04).
+- [x] 1. DSP: drive lift and bass shelf in CarDspSettings and DspChain, outside the automatic preamp so the boost is not cancelled; limiters catch peaks. Same settings instance for the same target and step, so no crossfade churn.
+- [x] 2. Curve: smoothed speed to steps 0-4 (+1 dB lift and +1 dB bass at 100 Hz per step), zero below 25 km/h, hysteresis and a hold between changes. Unit tests.
+- [x] 3. Speed source: GPS at 1 Hz only while playing, the setting on, the permission granted and the route reaching the car; step back to 0 when any of these ends. Debug-only car route override for the emulator.
+- [x] 4. Settings: "Louder at speed" switch with an in-app disclosure, then fine location, then background location as a second request; a denial turns it off. Manifest permissions in both builds.
+- [x] 5. Emulator check with `adb emu geo fix` speeds, logged step changes, then commit.
+    - Emulator (API 36, 2026-12-04): disclosure, then the location prompt, then "Allow all the time"; a denial turns the switch off. At 120 km/h the step climbs 1 to 4, at 40 km/h it falls to 1 and holds, pause stops the GPS and drops to 0. With the app in the background and the screen asleep the steps still climb. Privacy policy updated.
+- [ ] (waiting on user: in-car check of Louder at speed, including with Battery Saver on, whose effect on GPS for a foreground service is unverified.)
+- [ ] (waiting on user: file the Play background-location declaration with the next Play release.)
+- [ ] Drive queue (after speed loudness, user order 2026-12-04): when the car connects with no song to resume, fill the queue from the Drive mood and play it.

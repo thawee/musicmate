@@ -12,6 +12,8 @@ Crash logs are kept on the device. They are shared only if you choose to share o
 
 Speaker Tuning uses the microphone, and only while you run it. MusicMate plays a test sweep and records it to measure how your car or speaker sounds. The recording is analysed in memory on the device and then discarded; only the resulting frequency response, the EQ settings and the name and Bluetooth address of the car or speaker you are connected to are saved, as a profile on the device. The recording is never saved to a file and never sent anywhere. To pick the right car in Android Auto, MusicMate also remembers the name and Bluetooth address of the last car that connected to the phone, even while MusicMate is closed. This stays on the device and is used only to choose that car's tuning.
 
+Louder at speed is off until you turn it on. When it is on, MusicMate reads your location from GPS once a second, but only while music plays through your car, including when the app is closed or the screen is off. It uses only the speed, to raise the volume and bass as road noise grows. Location is not saved and never leaves the device.
+
 ## What leaves your device, and when
 
 MusicMate contacts these services only when you use the feature that needs them:
@@ -42,7 +44,7 @@ If you turn on External Player Access, Android asks you to grant MusicMate notif
 
 ## Permissions
 
-MusicMate uses access to your music, notifications (to show playback and server status), the local network (for the media server), Bluetooth (to show which headphones or DAC is playing, and to recognise your car or speaker for Speaker Tuning), optionally notification access to see playback in other music apps, and the microphone only when you run Speaker Tuning. It does not ask for your location, contacts or camera.
+MusicMate uses access to your music, notifications (to show playback and server status), the local network (for the media server), Bluetooth (to show which headphones or DAC is playing, and to recognise your car or speaker for Speaker Tuning), optionally notification access to see playback in other music apps, and the microphone only when you run Speaker Tuning. It asks for your location, "Allow all the time", only if you turn on Louder at speed, and uses it only for the car's speed. It does not ask for your contacts or camera.
 
 ## Children
 

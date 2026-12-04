@@ -69,11 +69,15 @@ public class AndroidPlayerController {
                 || Constants.PREF_REPLAYGAIN_UNTAGGED_POLICY.equals(key)
                 || Constants.PREF_REPLAYGAIN_TAGS_CHANGED.equals(key)) {
             runOnMainThread(this::relevel);
+        } else if (Constants.PREF_LOUDER_AT_SPEED.equals(key)) {
+            this.driveSpeed.update();
         }
     };
     private final UsbOutputFormat usbOutputFormat;
     private final MediaRouteLog mediaRouteLog;
     private final apincer.android.mmate.audio.dsp.CarAutoSelect carAutoSelect;
+    // Not final: the preference listener above reads it, and is registered only after it is set
+    private apincer.android.mmate.audio.dsp.DriveSpeed driveSpeed;
 
 
     // How long to wait between progress updates (in milliseconds)
@@ -111,9 +115,11 @@ public class AndroidPlayerController {
         apincer.android.mmate.audio.dsp.CarDspPreferences.init(context);
         this.carAutoSelect = new apincer.android.mmate.audio.dsp.CarAutoSelect(context, mediaRouteLog::note);
         this.carAutoSelect.start();
+        this.driveSpeed = new apincer.android.mmate.audio.dsp.DriveSpeed(context, mediaRouteLog::note);
         // Speaker Tuning follows the media route, so it listens before the first route check
         this.mediaRouteLog.setRouteListener(routed -> {
             carAutoSelect.onRoute(routed);
+            driveSpeed.onRoute(routed);
             return kotlin.Unit.INSTANCE;
         });
         this.mediaRouteLog.start();
@@ -267,6 +273,7 @@ public class AndroidPlayerController {
                 }
                 @Override
                 public void onIsPlayingChanged(boolean isPlaying) {
+                    driveSpeed.onPlaying(isPlaying);
                     if (isPlaying) {
                         scheduleProgressUpdate();
                         mediaRouteLog.check("playing");
@@ -520,7 +527,13 @@ public class AndroidPlayerController {
             usbOutputFormat.release();
             mediaRouteLog.release();
             carAutoSelect.release();
+            driveSpeed.release();
         });
+    }
+
+    /** Debug builds only: the emulator has no car, so a test stands one in for louder-at-speed. */
+    public void setTestDriveCarRoute(boolean car) {
+        driveSpeed.setTestCarRoute(car);
     }
 
     /** The format MusicMate asked this USB DAC to run at, or null when Android's default applies. */
