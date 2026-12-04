@@ -11,6 +11,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Lazy FLAC allocation:** Deferred audio workspace creation remains excluded from 3.23.0 because prior phone latency/memory results were mixed. Source snapshots and measurements are preserved in PERFORMANCE.md section 14.
 - **Request parser/copy experiment:** The combined framing-validation and copy-reduction change remains excluded from 3.23.0 after higher phone seek maxima. The existing release parser is retained; see PERFORMANCE.md section 13.
 
+## [3.37.2] - 2026-12-04
+
+### Fixed
+- **Car and headset Play after the queue ends:** Play and Next did nothing once the last song had finished; they now start the queue again.
+- **Resume after Android closes the app:** A paused song continues where it stopped when Play (from the car, a headset, the notification or the mini-player) starts the app again. A pause within the last 5 seconds of a song starts it from the top.
+- **System resume card:** Android's media resume card can now connect to MusicMate and shows the song Play would resume. MusicMate still offers nothing to browse and is not listed as an Android Auto app.
+
+### Added
+- **Media button log:** Every media button and play, pause, next, previous or stop command is written to the media route log with the app that sent it, to trace car controls after a drive.
+
 ## [3.37.1] - 2026-11-27
 
 ### Fixed

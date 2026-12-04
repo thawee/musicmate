@@ -1734,3 +1734,13 @@ The user chose to build all five open items, in this order, each in its own comm
 - [ ] (waiting on user: get a USB measurement mic and its calibration file) Import the file and run one tuning with that mic.
 - [x] Each feature has tests, unit suites pass, and the advisor reviews the diff.
 - [x] Commit each feature; push only when the user asks.
+
+## 3.37.2 car buttons and resume (2026-12-04)
+- [x] Play and Next did nothing after the queue ended (9511687f).
+- [x] Log every media button and session command MusicMate receives, with the sending app, in the media route log.
+- [x] Save the playback position on pause and resume from it after Android kills the app.
+- [x] Accept the older-style media connection (onBind and a minimal root, no browse list, no car declaration) without a second Media3 notification.
+- [ ] Probe and unit tests pass; release 3.37.2 and verify the CI build.
+- [ ] One emulator run of Play after a fresh launch stayed at NONE, once in 11 runs, and the logs were lost. Watch the media route log from the phone for the same pattern.
+- [ ] The notification play button does nothing when no song is loaded yet (found by reading the code, not reproduced).
+- [ ] (waiting on user: in-car check of Play, Next and Previous on 3.37.2, confirm MusicMate is still not in the Android Auto app list, then adb pull the media route log)

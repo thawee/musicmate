@@ -1,9 +1,11 @@
-# MusicMate 3.37.1
+# MusicMate 3.37.2
 
-**MateTune visible on narrow phones.** On phones where the Output and MateTune tiles stack, MateTune was pushed below the playback controls, especially with a larger font, so only its title showed. Each stacked tile now shows its title and one line, and both stay on screen while the artwork above gives way and scrolls. With very large text (130% and up) the tiles still scroll with the artwork.
+**Car buttons and resume.** Play and Next from the car or a headset did nothing after the last song in the queue had finished; they now start the queue again. When Android has closed MusicMate while a song was paused, Play continues that song where it stopped instead of at 0:00. Android's media resume card can also connect to MusicMate now. MusicMate still offers nothing to browse and is not listed as an Android Auto app.
 
-Also includes everything in 3.37.0: per-side speaker tuning, a Car, Room or Flat tuning target, measurement mic calibration files, and the restored car and headset play controls.
+**Media button log.** Every media button and play, pause, next, previous or stop command is written to the media route log with the app that sent it. After a drive, `adb pull /sdcard/Android/data/apincer.android.mmate/files/media_route_log.txt` shows which buttons reached MusicMate and from where.
 
-**Validation.** 497 app unit tests passed, and the playback screen was checked on an emulator at 1080x2340 and 360dp wide with font sizes 1.0, 1.15 and 1.3.
+Also includes everything in 3.37.1 and 3.37.0: per-side speaker tuning, tuning targets, measurement mic calibration files, and the narrow-phone tile layout.
 
-Version code: 167. See [CHANGELOG.md](https://github.com/thawee/musicmate/blob/v3.37.1/CHANGELOG.md) for details.
+**Validation.** 916 app and 295 core unit tests passed. On an Android 16 emulator, the session probes passed (media keys, resume from a saved pause, the system resume browser), and a paused song resumed at its saved position after the process was killed and after a fresh launch.
+
+Version code: 168. See [CHANGELOG.md](https://github.com/thawee/musicmate/blob/v3.37.2/CHANGELOG.md) for details.
