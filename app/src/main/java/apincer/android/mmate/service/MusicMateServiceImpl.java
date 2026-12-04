@@ -439,6 +439,33 @@ public class MusicMateServiceImpl extends MediaLibraryService implements Playbac
                 }
 
                 @Override
+                public boolean onMediaButtonEvent(MediaSession session, MediaSession.ControllerInfo controller, Intent intent) {
+                    android.view.KeyEvent key = intent.getParcelableExtra(Intent.EXTRA_KEY_EVENT, android.view.KeyEvent.class);
+                    if (key != null && key.getAction() == android.view.KeyEvent.ACTION_DOWN) {
+                        androidPlayer.note("media button " + android.view.KeyEvent.keyCodeToString(key.getKeyCode()) + " from " + sender(controller));
+                    }
+                    return MediaLibrarySession.Callback.super.onMediaButtonEvent(session, controller, intent);
+                }
+
+                @Override
+                public int onPlayerCommandRequest(MediaSession session, MediaSession.ControllerInfo controller, int command) {
+                    String name = switch (command) {
+                        case androidx.media3.common.Player.COMMAND_PLAY_PAUSE -> "play/pause";
+                        case androidx.media3.common.Player.COMMAND_STOP -> "stop";
+                        case androidx.media3.common.Player.COMMAND_SEEK_TO_NEXT, androidx.media3.common.Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM -> "next";
+                        case androidx.media3.common.Player.COMMAND_SEEK_TO_PREVIOUS, androidx.media3.common.Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM -> "previous";
+                        default -> null;
+                    };
+                    if (name != null) androidPlayer.note("session " + name + " from " + sender(controller));
+                    return MediaLibrarySession.Callback.super.onPlayerCommandRequest(session, controller, command);
+                }
+
+                /** Notification and media key taps reach the session through Media3's own controller, under MusicMate's package. */
+                private String sender(MediaSession.ControllerInfo controller) {
+                    return getPackageName().equals(controller.getPackageName()) ? "MusicMate itself" : controller.getPackageName();
+                }
+
+                @Override
                 public ListenableFuture<MediaSession.MediaItemsWithStartPosition> onPlaybackResumption(
                         MediaSession session, MediaSession.ControllerInfo controller, boolean isForPlayback) {
                     return resumeFromQueue(isForPlayback);

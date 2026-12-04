@@ -425,6 +425,11 @@ public class AndroidPlayerController {
         }
     }
 
+    /** Adds a line to the media route log, which a release build keeps for `adb pull`. */
+    public void note(String event) {
+        mediaRouteLog.note(event);
+    }
+
     public void pause() {
         StringBuilder callers = new StringBuilder();
         for (StackTraceElement frame : Thread.currentThread().getStackTrace()) {
