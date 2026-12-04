@@ -255,7 +255,10 @@ public class AndroidPlayerController {
                             + " positionMs=" + internalExoPlayer.getCurrentPosition()
                             + " state=" + internalExoPlayer.getPlaybackState());
                     if (playWhenReady) usbOutputFormat.resume();
-                    else usbOutputFormat.suspend();
+                    else {
+                        usbOutputFormat.suspend();
+                        saveResumePoint();
+                    }
                 }
                 @Override
                 public void onPlaybackSuppressionReasonChanged(int reason) {
@@ -425,6 +428,17 @@ public class AndroidPlayerController {
         }
     }
 
+    private void saveResumePoint() {
+        MediaItem item = internalExoPlayer.getCurrentMediaItem();
+        if (item == null || !ExternalAndroidPlayer.LOCAL_TARGET_ID.equals(playbackTargetId)) return;
+        apincer.music.core.Settings.setResumePoint(context, item.mediaId, internalExoPlayer.getCurrentPosition());
+    }
+
+    private void clearResumePoint() {
+        MediaItem item = internalExoPlayer.getCurrentMediaItem();
+        if (item != null) apincer.music.core.Settings.setResumePoint(context, item.mediaId, 0);
+    }
+
     /** Adds a line to the media route log, which a release build keeps for `adb pull`. */
     public void note(String event) {
         mediaRouteLog.note(event);
@@ -480,6 +494,7 @@ public class AndroidPlayerController {
             runOnMainThread(() -> {
                 if (internalExoPlayer != null) {
                     internalExoPlayer.stop();
+                    clearResumePoint();
                     // Play after the queue ends would otherwise prepare at the track's end and stop again at once
                     internalExoPlayer.seekToDefaultPosition();
                 }
@@ -498,6 +513,7 @@ public class AndroidPlayerController {
         PreferenceManager.getDefaultSharedPreferences(context).unregisterOnSharedPreferenceChangeListener(levelingListener);
         runOnMainThread(() -> {
             if (internalExoPlayer != null) {
+                saveResumePoint();
                 internalExoPlayer.release();
                 internalExoPlayer = null;
             }

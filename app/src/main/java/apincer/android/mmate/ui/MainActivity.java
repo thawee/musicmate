@@ -994,7 +994,7 @@ public class MainActivity extends AppCompatActivity implements apincer.android.m
             } else {
                 Track nowPlaying = playbackService.getNowPlayingSong();
                 if (nowPlaying != null) {
-                    playbackService.playSong(nowPlaying);
+                    playbackService.continueSong(nowPlaying);
                 } else {
                     QueueManager qm = playbackService.getQueueManager();
                     if (qm != null) {
@@ -1010,7 +1010,7 @@ public class MainActivity extends AppCompatActivity implements apincer.android.m
                             startTrack = qm.getRandomTrack();
                         }
                         if (startTrack != null) {
-                            playbackService.playSong(startTrack);
+                            playbackService.continueSong(startTrack);
                         } else {
                             viewModel.playCurrentResults(null, playbackService);
                         }

@@ -83,6 +83,7 @@ public class MusicMateServiceImpl extends MediaLibraryService implements Playbac
 
     public static final String CHANNEL_ID = "musicmate_service_channel";
     public static final int SERVICE_ID = 1;
+    private static final long RESUME_END_MARGIN_MS = 5_000;
 
 
 
@@ -460,9 +461,10 @@ public class MusicMateServiceImpl extends MediaLibraryService implements Playbac
                     return MediaLibrarySession.Callback.super.onPlayerCommandRequest(session, controller, command);
                 }
 
-                /** Notification and media key taps reach the session through Media3's own controller, under MusicMate's package. */
+                /** Notification taps, and a key that had to start the app, reach the session under MusicMate's own package. */
                 private String sender(MediaSession.ControllerInfo controller) {
-                    return getPackageName().equals(controller.getPackageName()) ? "MusicMate itself" : controller.getPackageName();
+                    return getPackageName().equals(controller.getPackageName())
+                            ? "MusicMate (its notification, or a key that started it)" : controller.getPackageName();
                 }
 
                 @Override
@@ -784,10 +786,25 @@ public class MusicMateServiceImpl extends MediaLibraryService implements Playbac
                 queueManager.setPlaybackTrack(track);
                 publishLocalSong(track);
             }
+            long startMs = resumePositionMs(track);
             result.set(new MediaSession.MediaItemsWithStartPosition(
-                    List.of(androidPlayer.mediaItemFor(track, isForPlayback)), 0, androidx.media3.common.C.TIME_UNSET));
+                    List.of(androidPlayer.mediaItemFor(track, isForPlayback)), 0, startMs > 0 ? startMs : androidx.media3.common.C.TIME_UNSET));
         }));
         return result;
+    }
+
+    @Override
+    public void continueSong(Track song) {
+        long startMs = isLocalTarget() ? resumePositionMs(song) : 0;
+        playSong(song);
+        if (startMs > 0) seekTo(startMs);
+    }
+
+    /** The saved pause position of [track], or 0; a pause in the last seconds would only end the track again. */
+    private long resumePositionMs(Track track) {
+        long savedMs = apincer.music.core.Settings.getResumePositionMs(this, String.valueOf(track.getId()));
+        long durationMs = Math.round(track.getAudioDuration() * 1000);
+        return durationMs > 0 && savedMs > durationMs - RESUME_END_MARGIN_MS ? 0 : savedMs;
     }
 
     @Override

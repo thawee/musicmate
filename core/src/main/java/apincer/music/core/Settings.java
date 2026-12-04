@@ -67,6 +67,19 @@ public class Settings {
         return prefs.getString("PREF_LAST_PLAYER_TARGET_ID", null);
     }
 
+    /** Where local playback last paused, so Play after Android stops the app continues there. */
+    public static void setResumePoint(Context context, String trackId, long positionMs) {
+        getPreferences(context).edit().putString("PREF_RESUME_TRACK_ID", trackId)
+                .putLong("PREF_RESUME_POSITION_MS", positionMs).apply();
+    }
+
+    /** The saved pause position in ms for [trackId], or 0 when another track was saved. */
+    public static long getResumePositionMs(Context context, String trackId) {
+        SharedPreferences prefs = getPreferences(context);
+        return trackId.equals(prefs.getString("PREF_RESUME_TRACK_ID", null))
+                ? prefs.getLong("PREF_RESUME_POSITION_MS", 0) : 0;
+    }
+
     public static String getReplayGainMode(Context context) {
         if (context == null) return "track";
         SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(context);

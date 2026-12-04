@@ -9,6 +9,7 @@ import android.os.IBinder
 import androidx.media3.session.MediaSession
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import apincer.music.core.Settings
 import apincer.music.core.model.AudioTag
 import apincer.music.core.playback.ExternalAndroidPlayer
 import apincer.music.core.playback.PlaybackState
@@ -149,6 +150,46 @@ class SessionControlProbe {
                 if (originalQueue.isEmpty()) tracks.forEach { queue.removeTrackById(it.id) } else queue.setPlayingQueue(originalQueue)
                 queue.setRepeatMode(originalRepeat)
                 queue.setShuffle(originalShuffle)
+            }
+        }
+    }
+
+    @Test
+    fun continueSong_startsWhereThePauseWasSaved() {
+        val tracks = probeTracks().take(1)
+        val queue = service.queueManager
+        val originalQueue = queue.songs.toList()
+        val id = tracks[0].id.toString()
+        try {
+            instrumentation.runOnMainSync {
+                service.switchPlayer(ExternalAndroidPlayer.LOCAL_TARGET_ID, true)
+                queue.setPlayingQueue(tracks)
+                Settings.setResumePoint(context, id, 8_000)
+                service.continueSong(tracks[0])
+            }
+            awaitState("continue at the saved pause") { it.currentState == PlaybackState.State.PLAYING && it.currentPositionSecond in 8..12 }
+
+            instrumentation.runOnMainSync { service.pausePlayer() }
+            awaitState("pause") { it.currentState == PlaybackState.State.PAUSED }
+            instrumentation.waitForIdleSync()
+            val savedMs = Settings.getResumePositionMs(context, id)
+            assertTrue("pause saves the position, saved $savedMs", savedMs in 8_000..13_000)
+
+            instrumentation.runOnMainSync {
+                Settings.setResumePoint(context, id, 17_000)
+                service.continueSong(tracks[0])
+            }
+            awaitState("a pause near the end starts from the top") { it.currentState == PlaybackState.State.PLAYING && it.currentPositionSecond in 0..4 }
+            Thread.sleep(2000)
+            awaitState("still near the top") { it.currentState == PlaybackState.State.PLAYING && it.currentPositionSecond in 1..6 }
+
+            instrumentation.runOnMainSync { service.stopPlaying() }
+            instrumentation.waitForIdleSync()
+            assertEquals("stop clears the saved position", 0L, Settings.getResumePositionMs(context, id))
+        } finally {
+            instrumentation.runOnMainSync {
+                service.stopPlaying()
+                if (originalQueue.isEmpty()) tracks.forEach { queue.removeTrackById(it.id) } else queue.setPlayingQueue(originalQueue)
             }
         }
     }

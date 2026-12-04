@@ -29,6 +29,11 @@ public interface PlaybackService {
     void switchPlayer(String targetId, boolean controlled);
 
     void playSong(Track song);
+
+    /** Plays [song] from where it last paused, or from the top. */
+    default void continueSong(Track song) {
+        playSong(song);
+    }
     void pausePlayer();
     default void resumePlayer() {}
     void seekTo(long positionMs);
