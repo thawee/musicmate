@@ -46,6 +46,7 @@ class CarDspTest {
     @After
     fun clearCarDsp() {
         CarDsp.target = null
+        DriveLoudness.step = 0
         CarDsp.updateRoute(listOf(speaker))
         unmockkStatic(Log::class)
     }
@@ -388,15 +389,26 @@ class CarDspTest {
         }
     }
 
-    /** Plays a 1 kHz stereo sine for [seconds] and returns the output peak over the last 100 ms. */
-    private fun settledPeak(processor: CarDspProcessor, amplitude: Double, seconds: Int = 1): Double {
+    @Test
+    fun theOutputTakesUpTheDriveStepAndStaysUnderTheCeiling() {
+        val plain = settledPeak(CarDspProcessor(48_000, 2), amplitude = 0.01)
+        DriveLoudness.step = DriveLoudness.MAX_STEP
+        val driven = settledPeak(CarDspProcessor(48_000, 2), amplitude = 0.01)
+        assertEquals(4.0, 20 * log10(driven / plain), 0.3)
+        // A full-scale bass note gets the most gain, +8 dB at 60 Hz
+        val bass = settledPeak(CarDspProcessor(48_000, 2), amplitude = 1.0, hz = 60.0)
+        assertTrue("peak $bass", bass <= 0.944 + 1e-3)
+    }
+
+    /** Plays a [hz] stereo sine for [seconds] and returns the output peak over the last 100 ms. */
+    private fun settledPeak(processor: CarDspProcessor, amplitude: Double, seconds: Int = 1, hz: Double = 1_000.0): Double {
         val rate = 48_000
         val frames = rate * seconds
         var peak = 0
         val block = 4_800
         for (start in 0 until frames step block) {
             processor.beginBlock()
-            val samples = FloatArray(block * 2) { (amplitude * sin(2 * PI * 1_000 * (start + it / 2) / rate)).toFloat() }
+            val samples = FloatArray(block * 2) { (amplitude * sin(2 * PI * hz * (start + it / 2) / rate)).toFloat() }
             val out = int24(processor.processFloatToInt24(floats(samples), ByteBuffer.allocate(0)))
             if (start >= frames - rate / 10) peak = maxOf(peak, out.maxOf { kotlin.math.abs(it) })
         }

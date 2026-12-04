@@ -8,6 +8,7 @@ import android.location.LocationListener
 import android.location.LocationManager
 import android.location.LocationRequest
 import android.media.AudioDeviceInfo
+import android.os.SystemClock
 import android.util.Log
 import androidx.core.content.ContextCompat
 import androidx.preference.PreferenceManager
@@ -158,6 +159,8 @@ class DriveSpeed(context: Context, private val events: Consumer<String>) {
     @Synchronized
     private fun onFix(fix: Location) {
         if (!listening || !fix.hasSpeed()) return
+        // A new request first hands over the last known fix, which may be from before a stop on the motorway
+        if (SystemClock.elapsedRealtimeNanos() - fix.elapsedRealtimeNanos > MAX_FIX_AGE_NANOS) return
         val before = curve.step
         val after = curve.onSpeed(fix.speed.toDouble(), fix.elapsedRealtimeNanos / 1_000_000)
         if (after != before) setStep(after, curve.smoothedKmh)
@@ -188,5 +191,6 @@ class DriveSpeed(context: Context, private val events: Consumer<String>) {
     private companion object {
         const val TAG = "DriveLoudness"
         const val FIX_MILLIS = 1_000L
+        const val MAX_FIX_AGE_NANOS = 3_000_000_000L
     }
 }
