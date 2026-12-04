@@ -129,6 +129,7 @@ public class MusicMateServiceImpl extends MediaLibraryService implements Playbac
     private final ScheduledExecutorService scheduler =
             Executors.newSingleThreadScheduledExecutor(r -> new Thread(r, "MM:QueueTimer"));
     private ScheduledFuture<?> nextTrackTask;
+    private static final String DRIVE_MOOD_UUID = "mood-drive";
     private final ScheduledExecutorService smartQueueWorker =
             Executors.newSingleThreadScheduledExecutor(r -> new Thread(r, "MM:SmartQueue"));
     private ScheduledFuture<?> preloadTask;
@@ -666,8 +667,13 @@ public class MusicMateServiceImpl extends MediaLibraryService implements Playbac
                 queueManager.whenLoaded(() -> androidx.core.content.ContextCompat.getMainExecutor(MusicMateServiceImpl.this).execute(() -> {
                     Track track = getNowPlayingSong();
                     if (track == null) track = queueManager.getCurrentTrack();
-                    if (isPlaying() || track == null || !isLocalTarget()) {
+                    if (track == null && queueManager.getQueueSize() > 0) track = queueManager.getSongs().get(0);
+                    if (isPlaying() || !isLocalTarget()) {
                         endCarWait();
+                        return;
+                    }
+                    if (track == null) {
+                        playDriveMood();
                         return;
                     }
                     Log.i(TAG, "Play when the car connects: the car's audio is ready, resuming " + track.getId());
@@ -681,6 +687,39 @@ public class MusicMateServiceImpl extends MediaLibraryService implements Playbac
             }
         }
     };
+
+    /** With an empty queue, the car starts on a fresh queue from the Drive mood. */
+    private void playDriveMood() {
+        String name = null;
+        java.util.List<apincer.music.core.model.PlaylistEntry> playlists = apincer.music.core.repository.PlaylistRepository.getPlaylists();
+        if (playlists != null) {
+            for (apincer.music.core.model.PlaylistEntry entry : playlists) {
+                if (DRIVE_MOOD_UUID.equals(entry.getUuid())) name = entry.getName();
+            }
+        }
+        if (name == null) {
+            endCarWait();
+            return;
+        }
+        String mood = name;
+        smartQueueWorker.execute(() -> {
+            QueueManager.Snapshot before = queueManager.snapshot();
+            queueManager.setActivePlaylist(mood);
+            boolean filled = queueManager.replaceUpcomingFromSource();
+            if (!filled) queueManager.restore(before);
+            java.util.List<Track> songs = queueManager.getSongs();
+            Track first = filled && !songs.isEmpty() ? songs.get(0) : null;
+            androidx.core.content.ContextCompat.getMainExecutor(this).execute(() -> {
+                if (first == null || isPlaying() || !isLocalTarget()) {
+                    Log.i(TAG, "Play when the car connects: nothing to resume and the " + mood + " mood found no tracks");
+                    endCarWait();
+                    return;
+                }
+                Log.i(TAG, "Play when the car connects: nothing to resume, playing the " + mood + " mood from " + first.getId());
+                playSong(first);
+            });
+        });
+    }
 
     /** Leaves the foreground the wait entered, unless music plays or the media server needs it. */
     private void endCarWait() {

@@ -291,7 +291,7 @@ fun SettingsScreen(
             ) {
                 SettingsSwitchRow(
                     title = "Play when the car connects",
-                    subtitle = "When your car's Bluetooth connects, continue the paused song once the car's audio is ready, through Android Auto or the car's Bluetooth. Never through the phone speaker.",
+                    subtitle = "When your car's Bluetooth connects, continue the paused song once the car's audio is ready, through Android Auto or the car's Bluetooth. With no song to continue, play the Drive mood. Never through the phone speaker.",
                     checked = playWhenCarConnects,
                     onCheckedChange = onPlayWhenCarConnectsChange
                 )
