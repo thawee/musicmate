@@ -859,7 +859,7 @@ public class MusicMateServiceImpl extends MediaLibraryService implements Playbac
         if (song != null && newInstance) historyTracker.end(true);
         if (song != null) {
             if (!queueManager.containsTrack(song.getId())) {
-                queueManager.addPlayingQueue(song.getId());
+                queueManager.addPlayingQueue(song);
             }
             queueManager.setCurrentTrack(song);
             AudioStreamCacheManager.getInstance().preloadTrack(song);
