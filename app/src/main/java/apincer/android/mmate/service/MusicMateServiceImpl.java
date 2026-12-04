@@ -565,6 +565,16 @@ public class MusicMateServiceImpl extends MediaLibraryService implements Playbac
     public static final String ACTION_SKIP_PREVIOUS = "apincer.android.mmate.action.SKIP_PREVIOUS";
     public static final String ACTION_TOGGLE_PLAYBACK = "apincer.android.mmate.action.TOGGLE_PLAYBACK";
     public static final String ACTION_SKIP_NEXT = "apincer.android.mmate.action.SKIP_NEXT";
+    /** Sent when the car's hands-free link connects and "Play when the car connects" is on. */
+    public static final String ACTION_PLAY_WHEN_CAR_READY = "apincer.android.mmate.action.PLAY_WHEN_CAR_READY";
+    /** Debug builds only: treat the route as the car after this many ms, to test the wait on an emulator. */
+    public static final String EXTRA_TEST_CAR_READY_AFTER_MS = "test_car_ready_after_ms";
+    /** Wireless Android Auto takes a while after the hands-free link to carry media. */
+    private static final long CAR_READY_TIMEOUT_MS = 90_000;
+    private static final long CAR_READY_POLL_MS = 1_000;
+    private final android.os.Handler carReadyHandler = new android.os.Handler(android.os.Looper.getMainLooper());
+    private long carReadyDeadline;
+    private long testCarReadyAt;
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
@@ -595,6 +605,10 @@ public class MusicMateServiceImpl extends MediaLibraryService implements Playbac
                     }
                     break;
 
+                case ACTION_PLAY_WHEN_CAR_READY:
+                    playWhenCarReady(intent);
+                    break;
+
                 // --- Server Actions ---
                 case MediaServerManager.ACTION_START_SERVER:
                     startServers();
@@ -608,6 +622,64 @@ public class MusicMateServiceImpl extends MediaLibraryService implements Playbac
             }
         }
         return START_STICKY;
+    }
+
+    /**
+     * Waits for media to route to the car, then resumes the saved song there. Started with
+     * startForegroundService inside Bluetooth's short start window, so it must go foreground at once
+     * even when the service already runs, and stay there while it waits.
+     */
+    private void playWhenCarReady(Intent intent) {
+        try {
+            startForeground(SERVICE_ID, currentNotification(), getForegroundServiceType() == 0
+                    ? android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK : getForegroundServiceType());
+        } catch (Exception e) {
+            Log.w(TAG, "Play when the car connects: cannot go foreground", e);
+            return;
+        }
+        long now = android.os.SystemClock.elapsedRealtime();
+        long readyAfter = (getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0 ? intent.getLongExtra(EXTRA_TEST_CAR_READY_AFTER_MS, -1) : -1;
+        testCarReadyAt = readyAfter >= 0 ? now + readyAfter : 0;
+        carReadyDeadline = now + CAR_READY_TIMEOUT_MS;
+        Log.i(TAG, "Play when the car connects: waiting for the car's audio");
+        carReadyHandler.removeCallbacks(checkCarReady);
+        carReadyHandler.post(checkCarReady);
+    }
+
+    private final Runnable checkCarReady = new Runnable() {
+        @Override
+        public void run() {
+            if (isPlaying()) return;
+            long now = android.os.SystemClock.elapsedRealtime();
+            apincer.android.mmate.audio.dsp.CarHandshake.Car car = apincer.android.mmate.audio.dsp.CarHandshake.INSTANCE.last(MusicMateServiceImpl.this);
+            boolean ready = testCarReadyAt > 0 ? now >= testCarReadyAt
+                    : apincer.android.mmate.audio.dsp.CarRoute.Companion.reachesCar(
+                            apincer.android.mmate.audio.dsp.CarRoute.Companion.current(MusicMateServiceImpl.this), car == null ? null : car.getAddress());
+            if (ready) {
+                queueManager.whenLoaded(() -> androidx.core.content.ContextCompat.getMainExecutor(MusicMateServiceImpl.this).execute(() -> {
+                    Track track = getNowPlayingSong();
+                    if (track == null) track = queueManager.getCurrentTrack();
+                    if (isPlaying() || track == null || !isLocalTarget()) {
+                        endCarWait();
+                        return;
+                    }
+                    Log.i(TAG, "Play when the car connects: the car's audio is ready, resuming " + track.getId());
+                    continueSong(track);
+                }));
+            } else if (now >= carReadyDeadline) {
+                Log.i(TAG, "Play when the car connects: the car's audio never arrived");
+                endCarWait();
+            } else {
+                carReadyHandler.postDelayed(this, CAR_READY_POLL_MS);
+            }
+        }
+    };
+
+    /** Leaves the foreground the wait entered, unless music plays or the media server needs it. */
+    private void endCarWait() {
+        carReadyHandler.removeCallbacks(checkCarReady);
+        if (isPlaying() || (getForegroundServiceType() & android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE) != 0) return;
+        stopForeground(getNowPlayingSong() == null ? STOP_FOREGROUND_REMOVE : STOP_FOREGROUND_DETACH);
     }
 
     public void startServers() {
@@ -678,6 +750,7 @@ public class MusicMateServiceImpl extends MediaLibraryService implements Playbac
     @Override
         public void onDestroy() {
         queueManager.setQueueChangeListener(null);
+        carReadyHandler.removeCallbacks(checkCarReady);
         historyTracker.end(false);
         acceptingHistory = false;
         historyWriter.shutdown(); // Drain accepted events; never discard a completed listen.

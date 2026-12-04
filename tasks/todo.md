@@ -1740,7 +1740,14 @@ The user chose to build all five open items, in this order, each in its own comm
 - [x] Log every media button and session command MusicMate receives, with the sending app, in the media route log.
 - [x] Save the playback position on pause and resume from it after Android kills the app.
 - [x] Accept the older-style media connection (onBind and a minimal root, no browse list, no car declaration) without a second Media3 notification.
-- [ ] Probe and unit tests pass; release 3.37.2 and verify the CI build.
+- [x] Probe and unit tests pass; release 3.37.2 and verify the CI build.
 - [ ] One emulator run of Play after a fresh launch stayed at NONE, once in 11 runs, and the logs were lost. Watch the media route log from the phone for the same pattern.
 - [ ] The notification play button does nothing when no song is loaded yet (found by reading the code, not reproduced).
 - [ ] (waiting on user: in-car check of Play, Next and Previous on 3.37.2, confirm MusicMate is still not in the Android Auto app list, then adb pull the media route log)
+
+## Car drive features (2026-12-04)
+- [x] Verify the v3.37.2 CI build and release.
+- [x] Play when the car connects: an opt-in setting, off by default. When the car's hands-free link connects, wait until media audio routes to the car (Bluetooth or Android Auto), then send MusicMate its own Play key so the saved pause point resumes.
+- [x] Unit tests for the route and reconnect decisions, and emulator checks of the cold start (foreground held 30 s, resumed at the saved point) and the 90 s timeout (left the foreground, nothing played).
+- [ ] (waiting on user: in-car check that the song resumes through the car, not the phone speaker, and that Android Auto's own auto-start app does not take over the audio.)
+- [ ] Speed-following loudness from GPS speed, in both the GitHub and Play builds (user decision 2026-12-04). Location is read only while music plays to a car route, with "Allow all the time" asked when the feature is turned on.

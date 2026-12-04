@@ -12,7 +12,11 @@ import android.content.pm.PackageManager
 import android.media.AudioAttributes
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
+import android.util.Log
 import androidx.core.content.ContextCompat
+import androidx.preference.PreferenceManager
+import apincer.android.mmate.service.MusicMateServiceImpl
+import apincer.music.core.Constants
 import apincer.android.mmate.audio.UsbOutputFormat
 import apincer.android.mmate.audio.calibration.CarProfile
 
@@ -74,6 +78,10 @@ sealed class CarRoute(val key: String) {
             else -> null
         }
 
+        /** True once media plays through the car itself: Android Auto, or the car's own Bluetooth. */
+        fun reachesCar(route: CarRoute, carAddress: String?): Boolean =
+            route == AndroidAuto || (route is Bluetooth && carAddress != null && route.address.equals(carAddress, ignoreCase = true))
+
         private val BLUETOOTH_TYPES = setOf(
             AudioDeviceInfo.TYPE_BLUETOOTH_A2DP,
             AudioDeviceInfo.TYPE_BLE_HEADSET,
@@ -93,6 +101,7 @@ object CarHandshake {
     private const val ADDRESS = "handshake_address"
     private const val NAME = "handshake_name"
     private const val MILLIS = "handshake_millis"
+    private const val LOST_MILLIS = "handshake_lost_millis"
 
     class Car(val address: String, val name: String?)
 
@@ -105,6 +114,18 @@ object CarHandshake {
         val address = prefs.getString(ADDRESS, null) ?: return null
         return Car(address, prefs.getString(NAME, null))
     }
+
+    /** When a car's hands-free link last dropped, or 0. */
+    fun lostMillis(context: Context): Long = context.getSharedPreferences(FILE, Context.MODE_PRIVATE).getLong(LOST_MILLIS, 0)
+
+    internal fun recordLost(context: Context) {
+        context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putLong(LOST_MILLIS, System.currentTimeMillis()).apply()
+    }
+
+    /** A link that drops and returns mid-drive must not restart a song the driver paused. */
+    const val RECONNECT_MILLIS = 2 * 60_000L
+
+    fun startsDrive(lostMillis: Long, nowMillis: Long) = nowMillis - lostMillis >= RECONNECT_MILLIS
 
     fun isCar(deviceClass: Int?) =
         deviceClass == BluetoothClass.Device.AUDIO_VIDEO_CAR_AUDIO || deviceClass == BluetoothClass.Device.AUDIO_VIDEO_HANDSFREE
@@ -124,13 +145,29 @@ object CarHandshake {
 class CarHandshakeReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != BluetoothHeadset.ACTION_CONNECTION_STATE_CHANGED) return
-        if (intent.getIntExtra(BluetoothProfile.EXTRA_STATE, -1) != BluetoothProfile.STATE_CONNECTED) return
+        val state = intent.getIntExtra(BluetoothProfile.EXTRA_STATE, -1)
+        if (state != BluetoothProfile.STATE_CONNECTED && state != BluetoothProfile.STATE_DISCONNECTED) return
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) return
         val device = intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE, BluetoothDevice::class.java) ?: return
         try {
-            if (CarHandshake.isCar(device.bluetoothClass?.deviceClass)) CarHandshake.record(context, device.address, device.name)
+            if (!CarHandshake.isCar(device.bluetoothClass?.deviceClass)) return
+            if (state == BluetoothProfile.STATE_DISCONNECTED) return CarHandshake.recordLost(context)
+            val lost = CarHandshake.lostMillis(context)
+            CarHandshake.record(context, device.address, device.name)
+            if (CarHandshake.startsDrive(lost, System.currentTimeMillis()) && PreferenceManager.getDefaultSharedPreferences(context)
+                    .getBoolean(Constants.PREF_PLAY_WHEN_CAR_CONNECTS, false)) playWhenCarReady(context)
         } catch (error: SecurityException) {
             // Permission revoked between the check and the read: nothing to record
+        }
+    }
+
+    /** Started here, inside the short window Bluetooth's broadcast grants for a foreground start. */
+    private fun playWhenCarReady(context: Context) {
+        try {
+            ContextCompat.startForegroundService(context, Intent(context, MusicMateServiceImpl::class.java)
+                .setAction(MusicMateServiceImpl.ACTION_PLAY_WHEN_CAR_READY))
+        } catch (error: IllegalStateException) {
+            Log.w("CarDsp", "play when the car connects was refused: ${error.message}")
         }
     }
 }

@@ -3,6 +3,8 @@ package apincer.android.mmate.audio.dsp
 import android.media.AudioDeviceInfo
 import apincer.android.mmate.audio.calibration.CarProfile
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Test
@@ -91,5 +93,24 @@ class CarRouteTest {
     @Test
     fun otherRoutesGetNoCorrection() {
         assertNull(CarRoute.choose(CarRoute.Other, listOf(mux, al5), mux.bluetoothAddress))
+    }
+
+    @Test
+    fun onlyAndroidAutoOrTheCarsOwnBluetoothReachTheCar() {
+        val car = "AA:BB:CC:DD:EE:01"
+        assertTrue(CarRoute.reachesCar(CarRoute.AndroidAuto, null))
+        assertTrue(CarRoute.reachesCar(CarRoute.Bluetooth("aa:bb:cc:dd:ee:01", "MU-X"), car))
+        assertFalse(CarRoute.reachesCar(CarRoute.Bluetooth("AA:BB:CC:DD:EE:09", "Buds"), car))
+        assertFalse(CarRoute.reachesCar(CarRoute.Bluetooth(car, "MU-X"), null))
+        assertFalse(CarRoute.reachesCar(CarRoute.Other, car))
+        assertFalse(CarRoute.reachesCar(CarRoute.Usb, car))
+    }
+
+    @Test
+    fun aQuickReconnectMidDriveDoesNotStartPlayback() {
+        val lost = 1_000_000L
+        assertFalse(CarHandshake.startsDrive(lost, lost + 30_000))
+        assertTrue(CarHandshake.startsDrive(lost, lost + CarHandshake.RECONNECT_MILLIS))
+        assertTrue(CarHandshake.startsDrive(0, lost))
     }
 }
