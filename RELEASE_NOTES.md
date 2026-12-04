@@ -1,11 +1,13 @@
-# MusicMate 3.37.2
+# MusicMate 3.38.0
 
-**Car buttons and resume.** Play and Next from the car or a headset did nothing after the last song in the queue had finished; they now start the queue again. When Android has closed MusicMate while a song was paused, Play continues that song where it stopped instead of at 0:00. Android's media resume card can also connect to MusicMate now. MusicMate still offers nothing to browse and is not listed as an Android Auto app.
+**Play when the car connects.** A new setting under Settings, In the car, off by default. When the car's Bluetooth connects, MusicMate waits for the car's audio (Android Auto or the car's own Bluetooth) and continues the paused song. With an empty queue it plays the Drive mood instead; if no tracks are tagged for that mood (Energetic, Workout, Happy, Inspiring, or the Groove-driven or Synth-driven styles), nothing plays. It never plays through the phone speaker.
 
-**Media button log.** Every media button and play, pause, next, previous or stop command is written to the media route log with the app that sent it. After a drive, `adb pull /sdcard/Android/data/apincer.android.mmate/files/media_route_log.txt` shows which buttons reached MusicMate and from where.
+**Louder at speed.** A new setting under Settings, In the car, off by default. While music plays through the car, MusicMate reads GPS speed and raises the volume and bass in small steps, up to +4 dB each at motorway speed, then lowers them again as the car slows. It needs location set to "Allow all the time". Speed is read only while music plays through the car, is not stored and never leaves the phone.
 
-Also includes everything in 3.37.1 and 3.37.0: per-side speaker tuning, tuning targets, measurement mic calibration files, and the narrow-phone tile layout.
+**Fixed.** Resuming a paused song after the queue was cleared crashed the app.
 
-**Validation.** 916 app and 295 core unit tests passed. On an Android 16 emulator, the session probes passed (media keys, resume from a saved pause, the system resume browser), and a paused song resumed at its saved position after the process was killed and after a fresh launch.
+**Not yet tested in a car.** Both car features passed on an Android 16 emulator with a simulated car connection and simulated GPS speed, including with the app closed and the screen off. They have not been tried on a real drive or with Battery Saver on.
 
-Version code: 168. See [CHANGELOG.md](https://github.com/thawee/musicmate/blob/v3.37.2/CHANGELOG.md) for details.
+**Validation.** 510 app and 295 core unit tests passed.
+
+Version code: 169. See [CHANGELOG.md](https://github.com/thawee/musicmate/blob/v3.38.0/CHANGELOG.md) for details.

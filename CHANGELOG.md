@@ -11,6 +11,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Lazy FLAC allocation:** Deferred audio workspace creation remains excluded from 3.23.0 because prior phone latency/memory results were mixed. Source snapshots and measurements are preserved in PERFORMANCE.md section 14.
 - **Request parser/copy experiment:** The combined framing-validation and copy-reduction change remains excluded from 3.23.0 after higher phone seek maxima. The existing release parser is retained; see PERFORMANCE.md section 13.
 
+## [3.38.0] - 2026-12-04
+
+### Added
+- **Play when the car connects:** An opt-in setting under In the car, off by default. When the car's Bluetooth connects, MusicMate waits up to 90 seconds for media to route to Android Auto or the car's Bluetooth, then continues the paused song. It never plays through the phone speaker, and a link that drops and returns within 2 minutes does not restart playback.
+- **Drive mood on an empty queue:** With Play when the car connects on and an empty queue, the queue fills from the Drive mood and plays. A queue with tracks is never replaced. If no tracks match the Drive mood, nothing plays.
+- **Louder at speed:** An opt-in setting under In the car, off by default. While music plays through the car, GPS speed raises volume and bass in 1 dB steps at 30, 55, 80 and 105 km/h, up to +4 dB each, with averaging and hysteresis so stop-and-go traffic does not pump the level. The limiter still holds peaks. It asks for location ("Allow all the time"), reads speed only while music plays through the car, and never stores or sends it.
+
+### Fixed
+- **Resume a song no longer in the queue:** Resuming a paused song after the queue was cleared crashed the app; it now plays.
+
 ## [3.37.2] - 2026-12-04
 
 ### Fixed
