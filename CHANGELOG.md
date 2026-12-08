@@ -11,6 +11,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Lazy FLAC allocation:** Deferred audio workspace creation remains excluded from 3.23.0 because prior phone latency/memory results were mixed. Source snapshots and measurements are preserved in PERFORMANCE.md section 14.
 - **Request parser/copy experiment:** The combined framing-validation and copy-reduction change remains excluded from 3.23.0 after higher phone seek maxima. The existing release parser is retained; see PERFORMANCE.md section 13.
 
+## [3.39.0] - 2026-12-08
+
+### Changed
+- **Full media notification for local playback:** Playing on the phone now shows the system media player in the notification, lock screen and Quick Settings with the track's cover, play/pause, previous/next, a seek bar, and Shuffle and Repeat buttons (manual queues only). Previous and Next follow the MusicMate queue.
+- **DLNA renderers in the system media controls:** While MusicMate drives a DLNA renderer, the lock screen, Quick Settings player, headset buttons, car and volume keys show and control the renderer instead of the stopped phone player. Volume keys reach the renderer once its volume is known. A renderer that stops between tracks shows as paused.
+- **One notification channel:** Playback notifications use the "Players and media server" channel; the old "Now playing" channel is removed.
+- **Notification permission:** MusicMate asks for notification permission after the local network permission, so the two prompts no longer collide.
+
+### Fixed
+- Media and server notifications that finished loading late could overwrite a newer notification.
+
 ## [3.38.0] - 2026-12-04
 
 ### Added

@@ -1,13 +1,13 @@
-# MusicMate 3.38.0
+# MusicMate 3.39.0
 
-**Play when the car connects.** A new setting under Settings, In the car, off by default. When the car's Bluetooth connects, MusicMate waits for the car's audio (Android Auto or the car's own Bluetooth) and continues the paused song. With an empty queue it plays the Drive mood instead; if no tracks are tagged for that mood (Energetic, Workout, Happy, Inspiring, or the Groove-driven or Synth-driven styles), nothing plays. It never plays through the phone speaker.
+**Full media player in the notification.** Playing on the phone now shows the system media player in the notification, lock screen and Quick Settings, with the album cover, play/pause, previous/next, a seek bar, and Shuffle and Repeat buttons for manual queues. Previous and Next follow the MusicMate queue.
 
-**Louder at speed.** A new setting under Settings, In the car, off by default. While music plays through the car, MusicMate reads GPS speed and raises the volume and bass in small steps, up to +4 dB each at motorway speed, then lowers them again as the car slows. It needs location set to "Allow all the time". Speed is read only while music plays through the car, is not stored and never leaves the phone.
+**DLNA players in the system controls.** While MusicMate plays to a DLNA player, the lock screen, Quick Settings player, headset buttons and the car now show and control that player, with its track and cover, instead of the stopped phone player. The phone's volume keys change the DLNA player's volume once MusicMate has read it.
 
-**Fixed.** Resuming a paused song after the queue was cleared crashed the app.
+**Tidier notifications.** Playback uses the "Players and media server" notification channel, and the old "Now playing" channel is removed. The notification permission request now waits until the local network permission is answered.
 
-**Not yet tested in a car.** Both car features passed on an Android 16 emulator with a simulated car connection and simulated GPS speed, including with the app closed and the screen off. They have not been tried on a real drive or with Battery Saver on.
+**Not yet tested with a DLNA player.** Local playback passed on an Android 16 emulator: cover, Shuffle, Repeat, Next and the foreground service. The DLNA controls have not been tried on a phone with a real DLNA player.
 
-**Validation.** 510 app and 295 core unit tests passed.
+**Validation.** 510 app unit tests passed.
 
-Version code: 169. See [CHANGELOG.md](https://github.com/thawee/musicmate/blob/v3.38.0/CHANGELOG.md) for details.
+Version code: 170. See [CHANGELOG.md](https://github.com/thawee/musicmate/blob/v3.39.0/CHANGELOG.md) for details.
