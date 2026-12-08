@@ -1763,3 +1763,26 @@ The user chose to build all five open items, in this order, each in its own comm
 - [x] Drive queue (after speed loudness, user order 2026-12-04): when the car connects with no song to resume, fill the queue from the Drive mood and play it. Only an empty queue fills from Drive; a queue with tracks resumes. On the emulator an empty queue played the one Energetic-tagged track with the Drive source shown, and a library with no Drive tracks left the queue as it was.
 - [ ] (waiting on user: on the phone, open Queue, then Mood, and check the Drive count; with no Drive-tagged tracks the car plays nothing from an empty queue. Decide whether an empty Drive mood should fall back to another source.)
 - [x] Fixed a crash found while testing (64a19bb3): resuming a paused song that was no longer in the queue queried Room on the main thread. Verified on the emulator after clearing the queue.
+
+## Notification redesign (2026-12-08)
+Goal: Media3 owns notification ID 1 while MusicMate plays locally, with cover art and queue controls; `MediaNotificationBuilder` keeps ID 1 for other players. Review findings that drive this are in the session of 2026-12-08.
+- [x] 1. Artwork: `TrackArtworkLoader` (a Media3 `BitmapLoader`) resolves `musicmate-cover://track/<id>` through `CoverartFetcher`; `buildMediaItem` and `resumeItem` set that artwork URI.
+- [x] 2. One owner: override `onUpdateNotification` so Media3 updates only while the local target is active.
+- [x] 3. `setActivePlayer` asks Media3 to refresh on a switch to local, and posts the custom notification only for other targets.
+- [x] 4. External notification: a generation counter drops late cover/Palette posts; Palette never gets a null bitmap.
+- [x] 5. Request `POST_NOTIFICATIONS` in `MainActivity`; create the channel once in `MusixMateApp`; delete dead code and the unused track-count parameter.
+- [x] 6. Shuffle and Repeat buttons via `setMediaButtonPreferences`, shown only for the Manual queue source (smart sources force both off).
+- [x] Build checks: `assembleGithubDebug` and `testGithubDebugUnitTest` (510 tests) pass; lint adds no new errors (121 remain, all from before this change). No new unit test: `QueueModeControls` builds `SessionCommand`s with `Bundle.EMPTY` in static fields, which fail on the JVM android.jar stubs.
+- [ ] (waiting on user: connect the phone) On the phone: local cover and Shuffle/Repeat buttons; `dumpsys notification` owner per target; `dumpsys activity services` shows `isForeground=true` after a local to DLNA handoff, a paused DLNA to local handoff, and a cold start on the local target with nothing playing; first launch asks for notifications after the local network request, not over it.
+
+## DLNA in the media session (2026-12-08)
+Goal: while a driven DLNA renderer plays, the media session (lock screen, Quick Settings, headset, car, volume keys) shows and controls it instead of the stopped local player.
+- [x] 1. `RendererSessionPlayer` (a Media3 `SimpleBasePlayer`) shows the renderer's track, cover, state, position and volume; its commands call the service's resume, pause, skip, seek and volume methods.
+- [x] 2. The service swaps the session player on the main thread: local target uses the local player, every other target uses `RendererSessionPlayer`, which is empty unless the target is a driven DLNA renderer with a track.
+- [x] 3. One notification rule: Media3 owns ID 1 when the session player belongs to the active target and has a loaded track; otherwise `MediaNotificationBuilder` posts it. Direct custom posts become a notification refresh.
+- [x] 4. Build, unit tests, lint with no new errors. 510 tests pass, lint still 121 errors, none on changed lines.
+- [ ] (waiting on user: connect the phone) On the phone: DLNA cover and controls on the lock screen and Quick Settings, headset buttons and volume keys reach the renderer, a monitored stream still gets the custom notification, `isForeground=true` while DLNA plays.
+- Renderer STOPPED and ERROR show as paused, not idle, so the notification does not flip owner in the gap between tracks; the last track stays visible as paused at the end of the queue. `MediaNotificationBuilder` keeps its playback notification because monitored streams still use it.
+- [ ] (waiting on user: connect the phone) DLNA edge checks: headset Play on a cold start with no target and with DLNA as the last target; Play on a driven renderer before it reports a track; volume keys while the renderer volume is unknown (likely do nothing); the system volume slider after a volume key step (may snap back for up to 0.5 s).
+- [x] Emulator check (Medium_Phone, Android 16): local playback gets the Media3 notification with cover, Shuffle and Repeat work from the Quick Settings player, Next follows the queue, and the service stays in the foreground. DLNA could not be tested there because the emulator finds no renderer.
+- [x] Media3 posted on its own "Now playing" channel; it now uses the app's "Players and media server" channel, and the app deletes the old channel at start. Checked on the emulator.

@@ -116,6 +116,7 @@ public class MainActivity extends AppCompatActivity implements apincer.android.m
     // Activity result launcher
     ActivityResultLauncher<Intent> tagViewResultLauncher;
     private ActivityResultLauncher<String> localNetworkPermissionLauncher;
+    private ActivityResultLauncher<String> notificationPermissionLauncher;
     private Runnable pendingLocalNetworkAction;
 
     // ViewModel
@@ -453,6 +454,16 @@ public class MainActivity extends AppCompatActivity implements apincer.android.m
         }
     }
 
+    /**
+     * The notification for DLNA and other players is not a media-session notification, so Android 13+ needs this
+     * permission to show it. Only one permission request may run at a time, so this waits for a local network request.
+     */
+    private void requestNotificationPermission() {
+        if (pendingLocalNetworkAction != null || androidx.core.content.ContextCompat.checkSelfPermission(
+                this, android.Manifest.permission.POST_NOTIFICATIONS) == android.content.pm.PackageManager.PERMISSION_GRANTED) return;
+        notificationPermissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS);
+    }
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         // Setup night mode
@@ -478,12 +489,16 @@ public class MainActivity extends AppCompatActivity implements apincer.android.m
                     } else if (!granted) {
                         android.widget.Toast.makeText(this, "Allow Local network access in app settings to stream to DLNA players.", android.widget.Toast.LENGTH_LONG).show();
                     }
+                    requestNotificationPermission();
                 });
+        notificationPermissionLauncher = registerForActivityResult(
+                new ActivityResultContracts.RequestPermission(), granted -> { });
         // Start the server here, where we are guaranteed to be in the foreground!
         // Opt-in: the server starts automatically only after the user has started it themselves
         if (getPreferences(MODE_PRIVATE).getBoolean("media_server_auto_start", false)) {
             runWithLocalNetworkAccess(mediaServerManager::startServer);
         }
+        if (savedInstanceState == null) requestNotificationPermission();
         mediaServerManager.getServerStatus().observe(this, this::updateMediaServerState);
         updateMediaServerState(mediaServerManager.getServerStatus().getValue());
 

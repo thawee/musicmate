@@ -16,7 +16,6 @@ import com.google.android.material.color.DynamicColors;
 
 import javax.inject.Inject;
 
-import apincer.music.core.Constants;
 import apincer.music.core.Settings;
 import apincer.music.core.utils.MusicMateExecutors;
 import apincer.music.core.repository.FileRepository;
@@ -81,12 +80,14 @@ public class MusixMateApp extends Application implements coil3.SingletonImageLoa
     private void createNotificationChannel(NotificationManager notificationManager) {
         NotificationChannel channel = new NotificationChannel(
                 CHANNEL_ID,
-                Constants.getPresentationName(),
+                getString(R.string.notification_channel_players),
                 NotificationManager.IMPORTANCE_LOW
         );
-        channel.setDescription("Manages media");
+        channel.setDescription(getString(R.string.notification_channel_players_description));
         if (notificationManager != null) {
             notificationManager.createNotificationChannel(channel);
+            // Media3's own "Now playing" channel from releases before playback shared the channel above
+            notificationManager.deleteNotificationChannel("default_channel_id");
         }
     }
 

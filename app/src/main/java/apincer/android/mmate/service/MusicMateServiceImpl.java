@@ -6,6 +6,9 @@ import android.app.ForegroundServiceStartNotAllowedException;
 import android.app.Notification;
 import android.app.Service;
 import androidx.media3.session.MediaLibraryService;
+import androidx.annotation.NonNull;
+import androidx.annotation.OptIn;
+import androidx.media3.common.util.UnstableApi;
 import androidx.media3.session.MediaSession;
 import androidx.media3.session.DefaultMediaNotificationProvider;
 import apincer.android.mmate.R;
@@ -106,6 +109,10 @@ public class MusicMateServiceImpl extends MediaLibraryService implements Playbac
 
     private AndroidPlayerController androidPlayer;
     private MediaLibrarySession mediaLibrarySession;
+    /** The session's player for local playback; a renderer target swaps in {@link #rendererSessionPlayer}. */
+    private QueueAwareSessionPlayer sessionPlayer;
+    private RendererSessionPlayer rendererSessionPlayer;
+    private final List<AutoCloseable> rendererSessionFeeds = new java.util.ArrayList<>();
 
 
     // Kotlin coroutines scope for this Android Service (used for cleanup)
@@ -309,6 +316,66 @@ public class MusicMateServiceImpl extends MediaLibraryService implements Playbac
         return player != null && ExternalAndroidPlayer.LOCAL_TARGET_ID.equals(player.getTargetId());
     }
 
+    /**
+     * Media3 owns the notification only while the session's player has something loaded: the local player, or a
+     * driven DLNA renderer. An idle or empty player would make Media3 show a stale track or remove the
+     * notification and leave the foreground, so MediaNotificationBuilder keeps it then, as it does for a
+     * monitored stream or a player MusicMate does not drive.
+     */
+    @OptIn(markerClass = UnstableApi.class)
+    @Override
+    public void onUpdateNotification(@NonNull MediaSession session, boolean startInForegroundRequired) {
+        androidx.media3.common.Player player = session.getPlayer();
+        if (player.getPlaybackState() != androidx.media3.common.Player.STATE_IDLE && !player.getCurrentTimeline().isEmpty()) {
+            MediaNotificationBuilder.cancelPending();
+            super.onUpdateNotification(session, startInForegroundRequired);
+        } else {
+            updateNotification(getApplicationContext(), getNowPlayingSong(), getActivePlayer(), mediaHub.getStatus().getValue(), isPlaying());
+        }
+    }
+
+    /**
+     * Runs on the main thread. Gives the session the active target's player, shows the renderer's state on it,
+     * then lets {@link #onUpdateNotification} decide who posts the notification. Safe to repeat.
+     */
+    @OptIn(markerClass = UnstableApi.class)
+    private void refreshSession() {
+        if (mediaLibrarySession == null) {
+            updateNotification(getApplicationContext(), getNowPlayingSong(), getActivePlayer(), mediaHub.getStatus().getValue(), isPlaying());
+            return;
+        }
+        // No target yet (a cold start from a headset key or the resume card) keeps ExoPlayer, which resumption loads into
+        androidx.media3.common.Player wanted = getActivePlayer() == null || isLocalTarget() ? sessionPlayer : rendererSessionPlayer;
+        if (mediaLibrarySession.getPlayer() != wanted) mediaLibrarySession.setPlayer(wanted);
+        refreshRendererSession();
+        triggerNotificationUpdate();
+    }
+
+    private void postSessionRefresh() {
+        androidx.core.content.ContextCompat.getMainExecutor(this).execute(this::refreshSession);
+    }
+
+    /** Runs on the main thread. The renderer player shows the playback state only while MusicMate drives a renderer. */
+    private void refreshRendererSession() {
+        if (rendererSessionPlayer == null) return;
+        PlaybackTarget target = getActivePlayer();
+        boolean driven = target != null && isControllable(target);
+        rendererSessionPlayer.show(driven ? playbackStateFlow.getValue() : null, rendererVolumeFlow.getValue());
+    }
+
+    private List<androidx.media3.session.CommandButton> queueModeButtons = List.of();
+
+    /** Runs on the main thread. Republishes the Shuffle and Repeat buttons only when they change. */
+    @OptIn(markerClass = UnstableApi.class)
+    private void refreshQueueModeButtons() {
+        if (mediaLibrarySession == null || queueManager == null) return;
+        List<androidx.media3.session.CommandButton> buttons = QueueModeControls.buttons(
+                this, queueManager.getSource(), queueManager.isShuffle(), queueManager.getRepeatMode());
+        if (buttons.equals(queueModeButtons)) return;
+        queueModeButtons = buttons;
+        mediaLibrarySession.setMediaButtonPreferences(buttons);
+    }
+
     private void refreshLocalOutput() {
         // Rebuild the local output without registering other Android apps.
         addLocalPlaybackTarget(null, true);
@@ -371,6 +438,7 @@ public class MusicMateServiceImpl extends MediaLibraryService implements Playbac
 
     // ==================== Service Lifecycle ====================
 
+    @OptIn(markerClass = UnstableApi.class)
     @Override
     public void onCreate() {
         super.onCreate();
@@ -379,6 +447,7 @@ public class MusicMateServiceImpl extends MediaLibraryService implements Playbac
             if (preloadRecheckPending.compareAndSet(false, true)) {
                 scheduler.execute(this::revalidatePreloadedNext);
             }
+            androidx.core.content.ContextCompat.getMainExecutor(this).execute(this::refreshQueueModeButtons);
         });
 
         try {
@@ -397,15 +466,7 @@ public class MusicMateServiceImpl extends MediaLibraryService implements Playbac
             }
         }
 
-        statusObserver = status -> {
-            PlaybackTarget activeTarget = getActivePlayer();
-            // Only update notification if NOT using the local Media3 ExoPlayer (Media3 handles its own)
-            if (activeTarget == null || !ExternalAndroidPlayer.LOCAL_TARGET_ID.equals(activeTarget.getTargetId())) {
-                Track currentTrack = getNowPlayingSong();
-                MediaServerHub.ServerStatus s = (status != null) ? status : mediaHub.getStatus().getValue();
-                updateNotification(getApplicationContext(), currentTrack, activeTarget, s, tagRepos.getTotalSongs(), isPlaying());
-            }
-        };
+        statusObserver = status -> refreshSession();
         getStatusLiveData().observeForever(statusObserver);
         // Async start results, failures and network-loss stops come from the hub itself
         if (mediaHub != null) {
@@ -419,13 +480,16 @@ public class MusicMateServiceImpl extends MediaLibraryService implements Playbac
         // Initialize MediaLibrarySession for Media3
         if (androidPlayer.getInternalExoPlayer() != null) {
             // Session Next/Previous (notification, lock screen, headset) follow the MusicMate queue
-            QueueAwareSessionPlayer sessionPlayer = new QueueAwareSessionPlayer(
+            sessionPlayer = new QueueAwareSessionPlayer(
                     androidPlayer.getInternalExoPlayer(), this::skipToNextInQueue, this::skipToPrevious);
             mediaLibrarySession = new MediaLibrarySession.Builder(this, sessionPlayer, new MediaLibrarySession.Callback() {
                 @Override
                 public MediaSession.ConnectionResult onConnect(MediaSession session, MediaSession.ControllerInfo controller) {
+                    androidx.media3.session.SessionCommands sessionCommands = QueueModeControls.withQueueModes(
+                            MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS);
                     if (getPackageName().equals(controller.getPackageName())) {
-                        return MediaLibrarySession.Callback.super.onConnect(session, controller);
+                        return new MediaSession.ConnectionResult.AcceptedResultBuilder(session, controller)
+                                .setAvailableSessionCommands(sessionCommands).build();
                     }
                     androidx.media3.common.Player.Commands commands =
                             MediaSession.ConnectionResult.DEFAULT_PLAYER_COMMANDS.buildUpon()
@@ -438,7 +502,24 @@ public class MusicMateServiceImpl extends MediaLibraryService implements Playbac
                         return MediaLibrarySession.Callback.super.onConnect(session, controller);
                     }
                     return new MediaSession.ConnectionResult.AcceptedResultBuilder(session, controller)
+                            .setAvailableSessionCommands(sessionCommands)
                             .setAvailablePlayerCommands(commands).build();
+                }
+
+                @Override
+                public ListenableFuture<androidx.media3.session.SessionResult> onCustomCommand(
+                        MediaSession session, MediaSession.ControllerInfo controller,
+                        androidx.media3.session.SessionCommand command, android.os.Bundle args) {
+                    if (QueueModeControls.TOGGLE_SHUFFLE.customAction.equals(command.customAction)) {
+                        setShuffleMode(!queueManager.isShuffle());
+                    } else if (QueueModeControls.CYCLE_REPEAT.customAction.equals(command.customAction)) {
+                        setRepeatMode(QueueModeControls.next(queueManager.getRepeatMode()).name());
+                    } else {
+                        return MediaLibrarySession.Callback.super.onCustomCommand(session, controller, command, args);
+                    }
+                    refreshQueueModeButtons();
+                    return com.google.common.util.concurrent.Futures.immediateFuture(
+                            new androidx.media3.session.SessionResult(androidx.media3.session.SessionResult.RESULT_SUCCESS));
                 }
 
                 @Override
@@ -503,10 +584,23 @@ public class MusicMateServiceImpl extends MediaLibraryService implements Playbac
                     return resumeFromQueue(isForPlayback);
                 }
             })
+                .setBitmapLoader(new androidx.media3.session.CacheBitmapLoader(
+                        new TrackArtworkLoader(this, id -> tagRepos.findById(id))))
                 .build();
-                
+            // Registered now, not when a controller first binds, so triggerNotificationUpdate reaches it
+            addSession(mediaLibrarySession);
+            refreshQueueModeButtons();
+            rendererSessionPlayer = new RendererSessionPlayer(sessionPlayer.getApplicationLooper(), this);
+            java.util.concurrent.Executor main = androidx.core.content.ContextCompat.getMainExecutor(this);
+            rendererSessionFeeds.add(flowSubscribe(playbackStateFlow,
+                    state -> main.execute(this::refreshRendererSession), e -> Log.w(TAG, "Renderer session feed", e)));
+            rendererSessionFeeds.add(flowSubscribe(rendererVolumeFlow,
+                    volume -> main.execute(this::refreshRendererSession), e -> Log.w(TAG, "Renderer session feed", e)));
+            refreshSession();
+
             DefaultMediaNotificationProvider notificationProvider = new DefaultMediaNotificationProvider.Builder(this)
                 .setNotificationId(SERVICE_ID)
+                .setChannelId(CHANNEL_ID)
                 .build();
             notificationProvider.setSmallIcon(R.drawable.ic_notification_default);
             setMediaNotificationProvider(notificationProvider);
@@ -516,7 +610,10 @@ public class MusicMateServiceImpl extends MediaLibraryService implements Playbac
         // Load queue from database
         if(queueManager != null) {
             // The saved queue loads in the background; publish it once it is ready
-            queueManager.whenLoaded(() -> playingQueueFlow.setValue(new java.util.ArrayList<>(queueManager.getSongs())));
+            queueManager.whenLoaded(() -> {
+                playingQueueFlow.setValue(new java.util.ArrayList<>(queueManager.getSongs()));
+                androidx.core.content.ContextCompat.getMainExecutor(this).execute(this::refreshQueueModeButtons);
+            });
             smartQueueWorker.scheduleWithFixedDelay(() -> {
                 try {
                     if (queueManager.refreshSmartQueue()) {
@@ -796,10 +893,14 @@ public class MusicMateServiceImpl extends MediaLibraryService implements Playbac
     @Override
         public void onDestroy() {
         queueManager.setQueueChangeListener(null);
+        MediaNotificationBuilder.cancelPending();
         carReadyHandler.removeCallbacks(checkCarReady);
         historyTracker.end(false);
         acceptingHistory = false;
         historyWriter.shutdown(); // Drain accepted events; never discard a completed listen.
+        for (AutoCloseable feed : rendererSessionFeeds) {
+            try { feed.close(); } catch (Exception ignored) {}
+        }
         if (mediaLibrarySession != null) {
             mediaLibrarySession.release();
             mediaLibrarySession = null;
@@ -946,6 +1047,7 @@ public class MusicMateServiceImpl extends MediaLibraryService implements Playbac
                 .setMediaId(String.valueOf(track.getId()))
                 .setMediaMetadata(new androidx.media3.common.MediaMetadata.Builder()
                         .setTitle(track.getTitle()).setArtist(track.getArtist()).setAlbumTitle(track.getAlbum())
+                        .setArtworkUri(TrackArtworkLoader.uriFor(track))
                         .setIsBrowsable(false).setIsPlayable(true).build())
                 .build();
     }
@@ -1624,6 +1726,7 @@ public class MusicMateServiceImpl extends MediaLibraryService implements Playbac
         switchPlayer(newTarget, controlled);
     }
 
+    @OptIn(markerClass = UnstableApi.class)
     @Override
     public void switchPlayer(PlaybackTarget newTarget, boolean controlled) {
         if (newTarget != null) {
@@ -1708,8 +1811,7 @@ public class MusicMateServiceImpl extends MediaLibraryService implements Playbac
                         : null;
             }
 
-            Track active = getNowPlayingSong();
-            updateNotification(getApplicationContext(), active, resolvedTarget, mediaHub.getStatus().getValue(), tagRepos.getTotalSongs(), isPlaying());
+            postSessionRefresh();
         }
     }
 
@@ -2165,12 +2267,8 @@ public class MusicMateServiceImpl extends MediaLibraryService implements Playbac
     public void onPlaybackStateChanged(apincer.music.core.playback.PlaybackState state) {
         observeListeningState(state);
         playbackStateFlow.setValue(state);
-        apincer.music.core.playback.spi.PlaybackTarget target = currentPlayerFlow.getValue().orElse(null);
-        // Only manually update notification if NOT using the local Media3 ExoPlayer
-        if (target == null || !ExternalAndroidPlayer.LOCAL_TARGET_ID.equals(target.getTargetId())) {
-            boolean isPlaying = state != null && state.currentState == apincer.music.core.playback.PlaybackState.State.PLAYING;
-            updateNotification(getApplicationContext(), state != null ? state.currentTrack : null, target, mediaHub.getStatus().getValue(), tagRepos.getTotalSongs(), isPlaying);
-        }
+        // Local playback reaches the session through ExoPlayer itself
+        if (!isLocalTarget()) postSessionRefresh();
     }
 
     @Override

@@ -90,8 +90,9 @@ public class AndroidPlayerController {
                 .setTitle(track.getTitle())
                 .setArtist(track.getArtist())
                 .setAlbumTitle(track.getAlbum())
+                .setArtworkUri(TrackArtworkLoader.uriFor(track))
                 .build();
-                
+
         File file = new File(track.getPath());
         MediaItem.Builder item = new MediaItem.Builder()
                 .setMediaId(String.valueOf(track.getId()))

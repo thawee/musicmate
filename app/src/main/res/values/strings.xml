@@ -829,4 +829,11 @@
     <string name="replaygain_tags">File tags</string>
     <string name="replaygain_error">Some files could not be checked or tagged. Check file access and try again.</string>
     <string name="playback_output">Output</string>
+    <string name="session_shuffle_on">Shuffle on</string>
+    <string name="session_shuffle_off">Shuffle off</string>
+    <string name="session_repeat_off">Repeat off</string>
+    <string name="session_repeat_all">Repeat all</string>
+    <string name="session_repeat_one">Repeat one</string>
+    <string name="notification_channel_players">Players and media server</string>
+    <string name="notification_channel_players_description">Playback on DLNA and other players, and the media server status</string>
 </resources>
