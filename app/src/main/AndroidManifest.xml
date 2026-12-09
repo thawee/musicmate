@@ -93,7 +93,7 @@
 
         <service
             android:name=".service.MusicMateServiceImpl"
-            android:foregroundServiceType="mediaPlayback|connectedDevice"
+            android:foregroundServiceType="mediaPlayback"
             android:enabled="true"
             android:exported="true">
             <intent-filter>
@@ -101,6 +101,12 @@
                 <action android:name="android.media.browse.MediaBrowserService" />
             </intent-filter>
         </service>
+
+        <!-- Holds the app in the foreground while the media server runs (Android 16+ demotes the playback service) -->
+        <service
+            android:name=".service.MediaServerForegroundService"
+            android:foregroundServiceType="connectedDevice"
+            android:exported="false" />
 
         <!-- Restarts the playback service when a car or headset presses play after Android stopped it -->
         <receiver

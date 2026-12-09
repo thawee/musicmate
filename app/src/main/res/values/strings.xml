@@ -836,4 +836,5 @@
     <string name="session_repeat_one">Repeat one</string>
     <string name="notification_channel_players">Players and media server</string>
     <string name="notification_channel_players_description">Playback on DLNA and other players, and the media server status</string>
+    <string name="notification_media_server_running">Media server on</string>
 </resources>

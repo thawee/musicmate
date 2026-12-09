@@ -452,7 +452,7 @@ public class MusicMateServiceImpl extends MediaLibraryService implements Playbac
 
         try {
             // Only call it ONCE based on the Android version
-            // Playback only; connectedDevice is added while the media server runs (setServerForeground)
+            // Playback only; MediaServerForegroundService keeps the media server in the foreground
             startForeground(SERVICE_ID, createInitialNotification(),
                     android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);
         } catch (Exception e) {
@@ -466,7 +466,10 @@ public class MusicMateServiceImpl extends MediaLibraryService implements Playbac
             }
         }
 
-        statusObserver = status -> refreshSession();
+        statusObserver = status -> {
+            refreshSession();
+            syncServerForeground(status);
+        };
         getStatusLiveData().observeForever(statusObserver);
         // Async start results, failures and network-loss stops come from the hub itself
         if (mediaHub != null) {
@@ -818,10 +821,10 @@ public class MusicMateServiceImpl extends MediaLibraryService implements Playbac
         });
     }
 
-    /** Leaves the foreground the wait entered, unless music plays or the media server needs it. */
+    /** Leaves the foreground the wait entered, unless music plays. */
     private void endCarWait() {
         carReadyHandler.removeCallbacks(checkCarReady);
-        if (isPlaying() || (getForegroundServiceType() & android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE) != 0) return;
+        if (isPlaying()) return;
         stopForeground(getNowPlayingSong() == null ? STOP_FOREGROUND_REMOVE : STOP_FOREGROUND_DETACH);
     }
 
@@ -832,36 +835,37 @@ public class MusicMateServiceImpl extends MediaLibraryService implements Playbac
             return;
         }
 
-        setServerForeground(true);
+        serverWanted = true;
+        // Entered here, where the start usually comes from the app on screen, not later from the hub
+        syncServerForeground(MediaServerHub.ServerStatus.STARTING);
         mediaHub.start(); // the hub reports STARTING, then RUNNING or ERROR
     }
 
     public void stopServers() {
-        stopServers(true);
-    }
-
-    /** {@code updateForeground} is false from onDestroy, which must not re-post a notification. */
-    private void stopServers(boolean updateForeground) {
+        serverWanted = false;
+        syncServerForeground(MediaServerHub.ServerStatus.STOPPED);
         mediaHub.stop();
         statusLiveData.postValue(MediaServerHub.ServerStatus.STOPPED);
-        if (updateForeground) setServerForeground(false);
+    }
+
+    /** The user started the media server and has not stopped it; the hub keeps that wish through network loss. */
+    private boolean serverWanted;
+    /** {@link MediaServerForegroundService} is running, as last started or stopped from here. */
+    private boolean serverForeground;
+
+    private void syncServerForeground(@Nullable MediaServerHub.ServerStatus status) {
+        boolean keep = keepServerForeground(serverWanted, status);
+        if (keep == serverForeground) return;
+        serverForeground = MediaServerForegroundService.sync(this, keep);
     }
 
     /**
-     * The foreground service types: mediaPlayback always, plus connectedDevice while the media server
-     * serves TVs and streamers on the network. Re-posts the notification already shown, so nothing
-     * visible changes.
+     * The media server's foreground follows the user's start and stop, not each status. The hub stops
+     * on network loss and starts again when the network returns, while the phone may sleep: Android
+     * refuses a foreground start from the background then, so the foreground must already be held.
      */
-    private void setServerForeground(boolean serverRunning) {
-        // Out of the foreground (media3 drops it when playback pauses): nothing to drop, never re-enter
-        if (!serverRunning && getForegroundServiceType() == 0) return;
-        int types = android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
-                | (serverRunning ? android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE : 0);
-        try {
-            startForeground(SERVICE_ID, currentNotification(), types);
-        } catch (Exception e) {
-            Log.w(TAG, "Cannot update the foreground service types", e);
-        }
+    static boolean keepServerForeground(boolean wanted, @Nullable MediaServerHub.ServerStatus status) {
+        return wanted && status != MediaServerHub.ServerStatus.ERROR;
     }
 
     private Notification currentNotification() {
@@ -937,7 +941,7 @@ public class MusicMateServiceImpl extends MediaLibraryService implements Playbac
         }
 
         // Ensure everything is cleaned up if the service is destroyed.
-        stopServers(false);
+        stopServers();
 
         try {
             unregisterReceiver(becomingNoisyReceiver);

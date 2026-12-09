@@ -575,10 +575,14 @@ public class MediaServerHubImpl implements MediaServerHub {
             livenessPending.incrementAndGet();
             livenessExecutor.execute(() -> {
                 try {
-                    if (answers(url)) {
-                        livenessMisses.remove(udn);
-                    } else if (livenessMisses.merge(udn, 1, Integer::sum) >= 2) {
-                        dropRenderer(root, "no answer to two liveness checks");
+                    switch (probe(url)) {
+                        case ANSWERED -> livenessMisses.remove(udn);
+                        case SILENT -> {
+                            if (livenessMisses.merge(udn, 1, Integer::sum) >= 2) {
+                                dropRenderer(root, "no answer to two liveness checks");
+                            }
+                        }
+                        case BLOCKED -> { }
                     }
                 } finally {
                     livenessPending.decrementAndGet();
@@ -587,20 +591,35 @@ public class MediaServerHubImpl implements MediaServerHub {
         }
     }
 
+    /** BLOCKED: Android refused the phone's own socket, so the player was never asked. */
+    private enum Liveness { ANSWERED, SILENT, BLOCKED }
+
     /** Any HTTP answer within 2 s means the device is on the network. */
-    private static boolean answers(java.net.URL url) {
+    private static Liveness probe(java.net.URL url) {
         java.net.HttpURLConnection connection = null;
         try {
             connection = (java.net.HttpURLConnection) url.openConnection();
             connection.setConnectTimeout(2000);
             connection.setReadTimeout(2000);
             connection.getResponseCode();
-            return true;
+            return Liveness.ANSWERED;
         } catch (java.io.IOException | RuntimeException e) {
-            return false;
+            return blockedByPhone(e) ? Liveness.BLOCKED : Liveness.SILENT;
         } finally {
             if (connection != null) connection.disconnect();
         }
+    }
+
+    /**
+     * Android blocks a background app's network (and Data Saver blocks it too) with EPERM or EACCES
+     * while Wi-Fi stays up; the HiBy R3 was dropped every few minutes that way.
+     */
+    static boolean blockedByPhone(Throwable e) {
+        for (Throwable t = e; t != null; t = t.getCause()) {
+            String message = t.getMessage();
+            if (message != null && (message.contains("EPERM") || message.contains("EACCES"))) return true;
+        }
+        return false;
     }
 
     private volatile java.util.function.Consumer<String> onRendererLostListener;
