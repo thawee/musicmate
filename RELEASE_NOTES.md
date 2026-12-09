@@ -1,13 +1,11 @@
-# MusicMate 3.39.0
+# MusicMate 3.39.1
 
-**Full media player in the notification.** Playing on the phone now shows the system media player in the notification, lock screen and Quick Settings, with the album cover, play/pause, previous/next, a seek bar, and Shuffle and Repeat buttons for manual queues. Previous and Next follow the MusicMate queue.
+**Media server stays reachable while the phone sleeps.** On Android 16 and later, the phone cut MusicMate's network 10 minutes after music stopped, so DLNA players such as the HiBy R3 disappeared from the output list and TVs and streamers lost the server. While the media server is on, MusicMate now shows a second notification, "Media server on", which keeps it reachable until you stop the server.
 
-**DLNA players in the system controls.** While MusicMate plays to a DLNA player, the lock screen, Quick Settings player, headset buttons and the car now show and control that player, with its track and cover, instead of the stopped phone player. The phone's volume keys change the DLNA player's volume once MusicMate has read it.
+**Players are not dropped when the phone blocks the network.** A player check that the phone itself blocks no longer counts as the player going away.
 
-**Tidier notifications.** Playback uses the "Players and media server" notification channel, and the old "Now playing" channel is removed. The notification permission request now waits until the local network permission is answered.
+**Tested on an Android 16 emulator.** With music paused and the screen off for 15 minutes, the server stayed in the foreground and its network stayed open. Not yet checked on a phone, or across a Wi-Fi drop.
 
-**Not yet tested with a DLNA player.** Local playback passed on an Android 16 emulator: cover, Shuffle, Repeat, Next and the foreground service. The DLNA controls have not been tried on a phone with a real DLNA player.
+**Validation.** 512 app and 47 server unit tests passed.
 
-**Validation.** 510 app unit tests passed.
-
-Version code: 170. See [CHANGELOG.md](https://github.com/thawee/musicmate/blob/v3.39.0/CHANGELOG.md) for details.
+Version code: 171. See [CHANGELOG.md](https://github.com/thawee/musicmate/blob/v3.39.1/CHANGELOG.md) for details.

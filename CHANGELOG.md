@@ -11,6 +11,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Lazy FLAC allocation:** Deferred audio workspace creation remains excluded from 3.23.0 because prior phone latency/memory results were mixed. Source snapshots and measurements are preserved in PERFORMANCE.md section 14.
 - **Request parser/copy experiment:** The combined framing-validation and copy-reduction change remains excluded from 3.23.0 after higher phone seek maxima. The existing release parser is retained; see PERFORMANCE.md section 13.
 
+## [3.39.1] - 2026-12-09
+
+### Fixed
+- **Media server reachable while the phone sleeps:** Android 16 and later took MusicMate out of the foreground 10 minutes after music stopped and then blocked its network, so DLNA players such as the HiBy R3 vanished from the output list. While the media server is on, a separate "Media server on" notification keeps MusicMate in the foreground, including through a Wi-Fi drop and return.
+- **Players not dropped when the phone blocks the network:** A player check that the phone itself blocks no longer counts as the player going away.
+
 ## [3.39.0] - 2026-12-08
 
 ### Changed
