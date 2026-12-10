@@ -1,11 +1,17 @@
-# MusicMate 3.39.1
+# MusicMate 3.40.0
 
-**Media server stays reachable while the phone sleeps.** On Android 16 and later, the phone cut MusicMate's network 10 minutes after music stopped, so DLNA players such as the HiBy R3 disappeared from the output list and TVs and streamers lost the server. While the media server is on, MusicMate now shows a second notification, "Media server on", which keeps it reachable until you stop the server.
+**Delete a track from its menu.** The menu on each song in the library now has Delete in place of Open in External App. It asks before removing the file and shows which file it is. The label and red color match Delete in the tag editor's More actions menu.
 
-**Players are not dropped when the phone blocks the network.** A player check that the phone itself blocks no longer counts as the player going away.
+**Security fixes from an OWASP Mobile Top 10 review.**
+- A web page from another site can no longer connect to the web UI's live connection. The web UI itself still works by IP address, device name, `.local` or `.lan`.
+- Only MusicMate can start or stop the media server.
+- Other apps can still play, pause and skip, but cannot load their own files or links into the player.
+- Backups keep your library and settings but leave out the Bluetooth route log and crash reports.
+- The DLNA browse cache has a size limit, file paths passed to ffmpeg are quoted safely, and an unknown search type from another app no longer crashes MusicMate.
+- Release builds pin their GitHub Actions and verify the Gradle download.
 
-**Tested on an Android 16 emulator.** With music paused and the screen off for 15 minutes, the server stayed in the foreground and its network stayed open. Not yet checked on a phone, or across a Wi-Fi drop.
+**Tested on an Android 16 emulator.** Foreign-origin web connections were refused, the web UI still loaded and connected, a start request from the shell was ignored while the in-app Start worked, and Delete removed only the chosen file.
 
-**Validation.** 512 app and 47 server unit tests passed.
+**Validation.** 304 core, 47 server and 512 app unit tests passed, plus 2 instrumented tests on the emulator.
 
-Version code: 171. See [CHANGELOG.md](https://github.com/thawee/musicmate/blob/v3.39.1/CHANGELOG.md) for details.
+Version code: 172. See [CHANGELOG.md](https://github.com/thawee/musicmate/blob/v3.40.0/CHANGELOG.md) for details.

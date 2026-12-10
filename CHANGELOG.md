@@ -11,6 +11,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Lazy FLAC allocation:** Deferred audio workspace creation remains excluded from 3.23.0 because prior phone latency/memory results were mixed. Source snapshots and measurements are preserved in PERFORMANCE.md section 14.
 - **Request parser/copy experiment:** The combined framing-validation and copy-reduction change remains excluded from 3.23.0 after higher phone seek maxima. The existing release parser is retained; see PERFORMANCE.md section 13.
 
+## [3.40.0] - 2026-12-10
+
+### Changed
+- **Delete from the track menu:** The library row menu offers Delete in place of Open in External App. It asks for confirmation, names the file, and then deletes it. The label and red match the tag editor's More actions menu, which now uses the same Destructive color token.
+
+### Security
+- **Web UI live connection:** The `/ws` WebSocket refuses a page from another site and a request addressed to a public domain name, which blocks cross-site hijacking and DNS rebinding. The web UI opened by IP address, `localhost`, a device name, `.local` or `.lan` still connects.
+- **Media server control:** Only MusicMate can start or stop the media server. Another app's start or stop request is ignored.
+- **Other apps' media controls:** Other apps can still play, pause, skip and read what is playing, but cannot load their own files or links into the player.
+- **Backup:** Library and settings are still backed up and still move to a new phone. The Bluetooth route log and crash reports are left out.
+- **DLNA browse cache:** Holds at most 256 results, oldest dropped first.
+- **ffmpeg paths:** File paths passed to ffmpeg are quoted safely everywhere.
+- **Launch crash:** An unknown search type sent by another app no longer crashes MusicMate.
+- **Build supply chain:** jitpack serves only `com.github.*` libraries, the release workflow's actions are pinned to commit SHAs, and the Gradle download is checked against its published checksum.
+
 ## [3.39.1] - 2026-12-09
 
 ### Fixed
