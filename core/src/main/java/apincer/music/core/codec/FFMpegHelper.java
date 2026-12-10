@@ -58,7 +58,7 @@ public class FFMpegHelper {
             String targetPath = pathFile.getAbsolutePath();
             String options = " -an -c:v copy -f image2 ";
 
-            String cmd = " -hide_banner -nostats -y -i " + input(path) + " " + options + " \"" + partial.getAbsolutePath() + "\"";
+            String cmd = " -hide_banner -nostats -y -i " + input(path) + " " + options + " " + FFmpegArgs.quote(partial.getAbsolutePath());
             Session session = FFmpegKit.execute(cmd); // do not clear the result
             if (!ReturnCode.isSuccess(session.getReturnCode()) || partial.length() == 0) {
                 return false;
@@ -90,7 +90,7 @@ public class FFMpegHelper {
         }
         try {
             String options = " -vn -codec:a copy ";
-            String cmd = " -hide_banner -nostats -y -i " + input(tag.getPath()) + " " + options + " \"" + output.getAbsolutePath() + "\"";
+            String cmd = " -hide_banner -nostats -y -i " + input(tag.getPath()) + " " + options + " " + FFmpegArgs.quote(output.getAbsolutePath());
             Session session = FFmpegKit.execute(cmd); // do not clear the result
             if (!ReturnCode.isSuccess(session.getReturnCode())) return false;
             FileSystem.access().writeAtomically(new File(tag.getPath()), out -> Files.copy(output.toPath(), out));
@@ -326,7 +326,7 @@ public class FFMpegHelper {
 
     /** Runs one FFmpeg conversion into {@code tmpTarget}; only a successful return code counts. */
     private static boolean runConversion(String srcPath, String options, String tmpTarget) {
-        String cmd = " -hide_banner -nostats -y -i " + input(srcPath) + " " + options + " \"" + tmpTarget + "\"";
+        String cmd = " -hide_banner -nostats -y -i " + input(srcPath) + " " + options + " " + FFmpegArgs.quote(tmpTarget);
         Log.i(TAG, "Converting with cmd: " + cmd);
         FFmpegSession session = FFmpegKit.execute(cmd);
         if (ReturnCode.isSuccess(session.getReturnCode())) return true;

@@ -57,11 +57,17 @@
             android:title="Convert Format"
             app:showAsAction="never" />
             -->
+        <!--
         <item
             android:id="@+id/action_open_with"
             android:icon="@drawable/ic_baseline_open_in_new_24"
             android:title="Open in External App"
             app:showAsAction="never" />
+            -->
+        <item
+            android:id="@+id/action_delete_file"
+            android:icon="@drawable/rounded_delete_24"
+            android:title="@string/button_delete"
+            app:showAsAction="never" />
     </group>
-
 </menu>

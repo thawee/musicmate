@@ -75,7 +75,6 @@ import apincer.android.mmate.utils.PermissionUtils;
 import apincer.music.core.Constants;
 import apincer.music.core.Settings;
 import apincer.music.core.model.Track;
-import apincer.music.core.provider.MusicFileProvider;
 import apincer.music.core.playback.spi.PlaybackService;
 import apincer.music.core.repository.FileRepository;
 import apincer.music.core.repository.PlaylistRepository;
@@ -1732,16 +1731,8 @@ public class MainActivity extends AppCompatActivity implements apincer.android.m
             doShowEditActivity(singleTrackList);
         } else if (actionId == R.id.action_encoding_file) {
             doEncodeAudioFiles(singleTrackList);
-        } else if (actionId == R.id.action_open_with) {
-            Intent intent = new Intent(Intent.ACTION_VIEW);
-            android.net.Uri uri = MusicFileProvider.getUriForFile(track.getPath());
-            intent.setDataAndType(uri, "audio/*");
-            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
-            try {
-                startActivity(Intent.createChooser(intent, "Open with"));
-            } catch (Exception e) {
-                Log.e(TAG, "Failed to start external player activity", e);
-            }
+        } else if (actionId == R.id.action_delete_file) {
+            doDeleteMediaItems(singleTrackList);
         }
     }
 

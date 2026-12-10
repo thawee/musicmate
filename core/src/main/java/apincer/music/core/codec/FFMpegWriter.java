@@ -153,7 +153,7 @@ public class FFMpegWriter extends TagWriter {
         }
 
        // String cmd = options +" -i \"" + srcPath + "\" -map 0 -y -codec copy "+metadataKeys+ "\""+targetPath+"\"";
-        String cmd = options +" -i \"" + srcPath + "\""+copyOption+metadataKeys+ "\""+targetPath+"\"";
+        String cmd = options +" -i " + FFmpegArgs.quote(srcPath) +copyOption+metadataKeys+ FFmpegArgs.quote(targetPath);
 
         Log.d(TAG, "write tags: "+cmd);
         FFmpegSession session = FFmpegKit.execute(cmd);

@@ -1075,9 +1075,9 @@ public class MusicAnalyser {
 
         String command = String.format(
                 //"-i \"%s\" -f s16le -ar 44100 -ac 2 \"%s\" -y",
-                "-i %s -ac 1 -ar 44100 -f s16le \"%s\" -y",
+                "-i %s -ac 1 -ar 44100 -f s16le %s -y",
                 FFMpegHelper.input(inputPath),
-                outputPath
+                FFmpegArgs.quote(outputPath)
         );
         FFmpegSession session = FFmpegKit.execute(command);
 

@@ -10,6 +10,8 @@ import android.os.Build;
 import android.os.IBinder;
 import android.util.Log;
 
+import java.util.UUID;
+
 import androidx.lifecycle.LiveData;
 import androidx.lifecycle.MutableLiveData;
 import androidx.lifecycle.Observer;
@@ -34,6 +36,13 @@ public class MediaServerManager {
     // Actions for service communication, ensures consistency
     public static final String ACTION_START_SERVER = "apincer.android.mmate.action.START_SERVER";
     public static final String ACTION_STOP_SERVER = "apincer.android.mmate.action.STOP_SERVER";
+    private static final String EXTRA_CALLER = "apincer.android.mmate.extra.CALLER";
+    /** Known only inside this process, so other apps cannot switch the server through the exported service. */
+    private static final String CALLER_TOKEN = UUID.randomUUID().toString();
+
+    static boolean isOwnRequest(Intent intent) {
+        return CALLER_TOKEN.equals(intent.getStringExtra(EXTRA_CALLER));
+    }
 
     private final Context context;
 
@@ -141,6 +150,7 @@ public class MediaServerManager {
             toStartServer = true;
             Intent intent = new Intent(context, MusicMateServiceImpl.class);
             intent.setAction(ACTION_START_SERVER);
+            intent.putExtra(EXTRA_CALLER, CALLER_TOKEN);
             try {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                     context.startForegroundService(intent);
@@ -163,6 +173,7 @@ public class MediaServerManager {
             serverStatusLiveData.postValue(MediaServerHub.ServerStatus.STOPPED);
             Intent intent = new Intent(context, MusicMateServiceImpl.class);
             intent.setAction(ACTION_STOP_SERVER);
+            intent.putExtra(EXTRA_CALLER, CALLER_TOKEN);
             try {
                 context.startService(intent);
             } catch (Exception e) {

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Library and settings move to a new phone; the Bluetooth route log and crash reports stay behind. -->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="external" path="." />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="external" path="." />
+    </device-transfer>
+</data-extraction-rules>

@@ -770,7 +770,7 @@ public class TagsActivity extends AppCompatActivity {
         if (deleteItem != null) {
             int itemCount = getEditItems().size();
             String label = itemCount > 1 ? getString(R.string.button_delete) + " (" + itemCount + ")" : getString(R.string.button_delete);
-            int red = 0xFFFF6E6E;
+            int red = 0xFFEF5350; // MusicMateDesignTokens.Status.Destructive, as in the library row menu
             android.text.SpannableString title = new android.text.SpannableString(label);
             title.setSpan(new android.text.style.ForegroundColorSpan(red), 0, label.length(), 0);
             deleteItem.setTitle(title);

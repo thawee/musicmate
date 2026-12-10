@@ -1201,3 +1201,35 @@ Crossfeed is a port of BS2B (MIT, 700 Hz / 4.5 dB default). It boosts no frequen
 - [x] Unit tests, githubDebug build, badge screenshot render.
 - [x] Review fix: a +1.0 sample landing on the top code is not counted as Clipping; only a real overshoot is. Badge render baseline added at app/src/screenshotTestGithubDebug/reference/.../AudioTuningBadgeGuardPreview.
 - [x] Limiting threshold raised from 0.1 dB to 1 dB at the user's request, so the routine 0.5 dB ceiling on full-scale masters stays dark.
+
+# Media server reachable while the phone sleeps (2026-12-09)
+
+The phone showed MusicMate's service out of the foreground with the media server running, so Android blocked its network (`blocked=APP_BACKGROUND`) and the HiBy R3 was dropped. Android 16+ (system MediaSessionService) demotes the playback service 10 minutes after its session stops playing. Keeping media3's notification, MusicMate's own notification and the extra connectedDevice type inside the playback service all failed on the API 36 emulator; the user chose a separate server service.
+- [x] Liveness check no longer counts EPERM/EACCES as a player miss (`LivenessBlockTest`).
+- [x] Add `MediaServerForegroundService` (connectedDevice only, its own non-media notification) that runs from the user's server start until their stop or a start ERROR, so it holds through the hub's network-loss stop and restart.
+- [x] Revert the failed attempts in `MusicMateServiceImpl` (notification routing, delayed connectedDevice re-add, connectedDevice on the playback service) and trim `ServerForegroundTest`.
+- [x] Emulator: pause, sleep 15 minutes; the server service stays foreground, the uid has no network block and the playback service is not stopped as idle (procState FGS, effective=NONE at +11 min and after forced deep idle).
+- [x] Correct the trail note, run app and server-jupnp unit tests, review the diff.
+- [x] Phone on 3.39.1: the user sees the HiBy R3 in the output list (2026-12-09); a 15-minute screen-off check was not separately confirmed.
+
+# OWASP Mobile Top 10 assessment (2026-12-09)
+
+Report lives outside the repo (public on GitHub) in the session scratchpad `engagement-musicmate-2026-12-09/`.
+- [x] Recon: modules, manifest surface, network servers, dependencies.
+- [x] Static specialists in parallel: component surface, LAN server and network, storage/crypto/privacy, build and supply chain.
+- [x] Adversarial check of each medium-or-higher finding (prosecutor, then skeptics).
+- [x] Report with M1-M10 verdicts and a production-readiness answer.
+
+# OWASP fixes (2026-12-09)
+
+Findings and evidence are in the scratchpad report `engagement-musicmate-2026-12-09/report/final-report.md`.
+- [x] /ws upgrade rejects a foreign Origin and a non-local Host (AND-NET-001).
+- [x] START_SERVER and STOP_SERVER only accept intents from the app's own process (AND-IPC-001).
+- [x] Other apps' media controllers cannot set or add media items (AND-IPC-002).
+- [x] Backup keeps the library and settings but leaves out the route log and crash files (AND-MAN-002).
+- [x] DLNA browse cache has a size bound (AND-NET-004).
+- [x] ffmpeg paths are quoted safely (AND-SUP-007).
+- [x] An invalid search type extra no longer crashes MainActivity (AND-IPC-004).
+- [x] jitpack is scoped, CI actions are pinned by SHA, and the wrapper has a checksum (AND-SUP-002..004).
+- [x] Unit tests, build, and an emulator retest of /ws and START_SERVER pass.
+  Result: core 304, server-jupnp 47, app 512 unit tests pass; UntrustedControllerTest 2/2 on emulator; /ws foreign Origin and rebinding Host get 403, same-origin 101; shell START_SERVER ignored, in-app Start works.

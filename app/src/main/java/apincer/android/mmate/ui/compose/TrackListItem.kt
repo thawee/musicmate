@@ -372,13 +372,13 @@ fun TrackListItem(
                             }
                         )
                         DropdownMenuItem(
-                            text = { Text("Open in External App", color = Color.White, fontSize = 15.sp) },
+                            text = { Text(stringResource(R.string.button_delete), color = MusicMateDesignTokens.Status.Destructive, fontSize = 15.sp) },
                             leadingIcon = {
-                                Icon(painterResource(R.drawable.ic_baseline_open_in_new_24), contentDescription = null, tint = Color.White)
+                                Icon(painterResource(R.drawable.rounded_delete_24), contentDescription = null, tint = MusicMateDesignTokens.Status.Destructive)
                             },
                             onClick = {
                                 showMenu = false
-                                onMenuAction(R.id.action_open_with)
+                                onMenuAction(R.id.action_delete_file)
                             }
                         )
                     }

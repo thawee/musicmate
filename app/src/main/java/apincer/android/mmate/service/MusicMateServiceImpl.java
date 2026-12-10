@@ -502,7 +502,11 @@ public class MusicMateServiceImpl extends MediaLibraryService implements Playbac
                                     .remove(androidx.media3.common.Player.COMMAND_SEEK_FORWARD)
                                     .build();
                     if (!controller.isTrusted()) {
-                        return MediaLibrarySession.Callback.super.onConnect(session, controller);
+                        // Other apps keep transport controls but cannot load their own URIs into the player
+                        return new MediaSession.ConnectionResult.AcceptedResultBuilder(session, controller)
+                                .setAvailablePlayerCommands(withoutMediaItemLoading(
+                                        MediaSession.ConnectionResult.DEFAULT_PLAYER_COMMANDS))
+                                .build();
                     }
                     return new MediaSession.ConnectionResult.AcceptedResultBuilder(session, controller)
                             .setAvailableSessionCommands(sessionCommands)
@@ -719,10 +723,10 @@ public class MusicMateServiceImpl extends MediaLibraryService implements Playbac
 
                 // --- Server Actions ---
                 case MediaServerManager.ACTION_START_SERVER:
-                    startServers();
+                    if (MediaServerManager.isOwnRequest(intent)) startServers();
                     break;
                 case MediaServerManager.ACTION_STOP_SERVER:
-                    stopServers();
+                    if (MediaServerManager.isOwnRequest(intent)) stopServers();
                     break;
                 default:
                     // Media buttons forwarded by MediaButtonReceiver reach the session here
@@ -1044,6 +1048,13 @@ public class MusicMateServiceImpl extends MediaLibraryService implements Playbac
                     List.of(androidPlayer.mediaItemFor(track, isForPlayback)), 0, startMs > 0 ? startMs : androidx.media3.common.C.TIME_UNSET));
         }));
         return result;
+    }
+
+    static androidx.media3.common.Player.Commands withoutMediaItemLoading(androidx.media3.common.Player.Commands commands) {
+        return commands.buildUpon()
+                .remove(androidx.media3.common.Player.COMMAND_SET_MEDIA_ITEM)
+                .remove(androidx.media3.common.Player.COMMAND_CHANGE_MEDIA_ITEMS)
+                .build();
     }
 
     private static androidx.media3.common.MediaItem resumeItem(Track track) {

@@ -3,6 +3,8 @@ package apincer.music.core.provider;
 import android.net.Uri;
 import android.util.Log;
 
+import apincer.music.core.codec.FFmpegArgs;
+
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
@@ -126,7 +128,7 @@ public class PathMusicFileAccess implements MusicFileAccess {
 
     @Override
     public String ffmpegInput(File file) {
-        return "\"" + file.getPath() + "\"";
+        return FFmpegArgs.quote(file.getPath());
     }
 
     @Override

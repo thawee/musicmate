@@ -26,10 +26,10 @@ import org.jupnp.support.model.DIDLObject;
 import org.jupnp.support.model.SortCriterion;
 
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.TimerTask;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.locks.ReentrantReadWriteLock;
 import java.util.function.Supplier;
 
@@ -102,7 +102,15 @@ public class ContentDirectory {
     private static final List<String> CAPS_SORT = BrowseSort.PROPERTIES;
 
     // Cache for browse results to improve performance
-    private final Map<String, CachedBrowseResult> browseResultCache = new ConcurrentHashMap<>();
+    private static final int MAX_CACHED_BROWSE_RESULTS = 256;
+    // Insertion-ordered so get() stays read-only under cacheLock's read lock; the key holds
+    // client-chosen values, so the oldest entry is evicted to keep the size bounded.
+    private final Map<String, CachedBrowseResult> browseResultCache = new LinkedHashMap<>() {
+        @Override
+        protected boolean removeEldestEntry(Map.Entry<String, CachedBrowseResult> eldest) {
+            return size() > MAX_CACHED_BROWSE_RESULTS;
+        }
+    };
     private final ReentrantReadWriteLock cacheLock = new ReentrantReadWriteLock();
     private static final long CACHE_EXPIRATION_MS = 30000; // 30 seconds
 

@@ -283,14 +283,23 @@ public class ApplicationUtils {
 
     public static SearchCriteria getSearchCriteria(Intent intent) {
         SearchCriteria criteria = null;
-        String type = intent.getStringExtra(Constants.KEY_SEARCH_TYPE);
+        SearchCriteria.TYPE type = searchType(intent.getStringExtra(Constants.KEY_SEARCH_TYPE));
         if(type!=null) {
             String keyword = intent.getStringExtra(Constants.KEY_SEARCH_KEYWORD);
-            criteria = new SearchCriteria(SearchCriteria.TYPE.valueOf(type), keyword);
+            criteria = new SearchCriteria(type, keyword);
             criteria.setFilterType(intent.getStringExtra(Constants.KEY_FILTER_TYPE));
             criteria.setFilterText(intent.getStringExtra(Constants.KEY_FILTER_KEYWORD));
         }
         return criteria;
+    }
+
+    /** The type named by an external intent extra; null when missing or unknown. */
+    private static SearchCriteria.TYPE searchType(String name) {
+        if (name == null) return null;
+        for (SearchCriteria.TYPE type : SearchCriteria.TYPE.values()) {
+            if (type.name().equals(name)) return type;
+        }
+        return null;
     }
 
     public static void openBrowser(Context context, String url) {
