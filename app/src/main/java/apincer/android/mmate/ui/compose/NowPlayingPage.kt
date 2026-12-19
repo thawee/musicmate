@@ -75,6 +75,7 @@ import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -298,20 +299,49 @@ fun NowPlayingPage(
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
                 state.playerSong.value?.let { PlayerSongCard(it) }
         // ── 1. EDGE-TO-EDGE FLIP CONTAINER (Art + Metadata) ─────────────────────
+        val coverHaptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+        val coverPlaying = state.playbackState.value.currentState == apincer.music.core.playback.PlaybackState.State.PLAYING
+        // The double-tap shortcut shows what it did: a play or pause icon that fades out over the cover
+        var pulseKey by remember { mutableStateOf(0) }
+        var pulseShowsPlay by remember { mutableStateOf(true) }
+        val pulseAlpha = remember { androidx.compose.animation.core.Animatable(0f) }
+        LaunchedEffect(pulseKey) {
+            if (pulseKey > 0) {
+                pulseAlpha.snapTo(1f)
+                pulseAlpha.animateTo(0f, tween(durationMillis = 700))
+            }
+        }
+        val currentPlayControlsEnabled by androidx.compose.runtime.rememberUpdatedState(playControlsEnabled)
+        val currentCoverPlaying by androidx.compose.runtime.rememberUpdatedState(coverPlaying)
+        val togglePlayFromCover = {
+            if (currentPlayControlsEnabled) {
+                pulseShowsPlay = !currentCoverPlaying
+                pulseKey++
+                coverHaptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+                onPlayPause()
+            }
+        }
+        val flipLabel = stringResource(if (flipped) R.string.cd_show_album_artwork else R.string.cd_show_audio_details)
+        val playOrPauseLabel = stringResource(R.string.cd_play_or_pause)
+        Box(Modifier.fillMaxWidth().height(artworkHeight)) {
         Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .height(artworkHeight)
+                .fillMaxSize()
                 .semantics {
                     role = Role.Button
-                    onClick(if (flipped) "Show album artwork" else "Show audio details") {
+                    onClick(flipLabel) {
                         flipped = !flipped
                         true
+                    }
+                    if (playControlsEnabled) {
+                        customActions = listOf(androidx.compose.ui.semantics.CustomAccessibilityAction(playOrPauseLabel) {
+                            togglePlayFromCover(); true
+                        })
                     }
                 }
                 .pointerInput(Unit) {
                     detectTapGestures(
-                        onDoubleTap = { if (playControlsEnabled) onPlayPause() },
+                        onDoubleTap = { togglePlayFromCover() },
                         onTap = { flipped = !flipped }
                     )
                 }
@@ -412,7 +442,25 @@ fun NowPlayingPage(
                                     // Tap shows the song in the list; long-press opens its details
                                     .combinedClickable(enabled = track != null, onLongClick = onShowTrackDetails) { onTrackClicked() }
                             )
+                            if (track != null) {
+                                // The same as a tap on the title or a long press on the mini player, made visible
+                                IconButton(
+                                    onClick = onTrackClicked,
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .background(colorResource(R.color.song_navigation_background), RoundedCornerShape(16.dp))
+                                        .border(1.dp, colorResource(R.color.song_navigation_outline), RoundedCornerShape(16.dp))
+                                ) {
+                                    Icon(
+                                        painterResource(id = R.drawable.rounded_library_music_24),
+                                        contentDescription = stringResource(R.string.cd_show_playing_song),
+                                        tint = colorGold,
+                                        modifier = Modifier.size(24.dp)
+                                    )
+                                }
+                            }
                             if (track != null && onShowTrackDetails != null) {
+                                Spacer(Modifier.width(8.dp))
                                 IconButton(
                                     onClick = onShowTrackDetails,
                                     modifier = Modifier
@@ -719,6 +767,40 @@ fun NowPlayingPage(
                     }
                 }
             }
+        }
+        // Outside the rotating card, so it stays in the same corner on both sides
+        androidx.compose.material3.IconButton(
+            onClick = { flipped = !flipped },
+            modifier = Modifier.align(Alignment.TopEnd).padding(4.dp)
+        ) {
+            Box(
+                Modifier.size(32.dp).background(Color.Black.copy(alpha = 0.45f), androidx.compose.foundation.shape.CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    painter = painterResource(id = if (flipped) R.drawable.ic_now_playing_idle else R.drawable.ic_graphic_eq_black_24dp),
+                    contentDescription = flipLabel,
+                    tint = Color.White,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+        }
+        if (pulseAlpha.value > 0f) {
+            Box(
+                Modifier.align(Alignment.Center).size(88.dp)
+                    .graphicsLayer { alpha = pulseAlpha.value; scaleX = 1.15f - 0.15f * pulseAlpha.value; scaleY = scaleX }
+                    .background(Color.Black.copy(alpha = 0.55f), androidx.compose.foundation.shape.CircleShape)
+                    .clearAndSetSemantics { },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    painter = painterResource(id = if (pulseShowsPlay) R.drawable.ic_play_rounded else R.drawable.ic_pause_rounded),
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(48.dp)
+                )
+            }
+        }
         }
 
         if (controlsScroll) audioControls()

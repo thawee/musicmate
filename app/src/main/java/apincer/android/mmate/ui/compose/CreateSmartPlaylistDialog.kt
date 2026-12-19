@@ -94,7 +94,8 @@ fun CreateSmartPlaylistDialog(
                         fontWeight = FontWeight.Bold
                     )
                     Spacer(modifier = Modifier.weight(1f))
-                    IconButton(onClick = onDismiss, modifier = Modifier.size(32.dp)) {
+                    // The default 48 dp touch area; the icon stays 20 dp
+                    IconButton(onClick = onDismiss) {
                         Icon(
                             painter = painterResource(id = R.drawable.round_close_24),
                             contentDescription = "Close",

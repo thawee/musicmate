@@ -1269,3 +1269,10 @@ Findings and evidence are in the scratchpad report `engagement-musicmate-2026-12
 - [x] Other apps cannot remove queue songs with a forged delete notice: the service only acts on tracks gone from the library. Plain skip and play commands stay open, as any media controller can send them.
 - [x] Quality labels already read Lossless for 16-bit at 96 kHz. The icon color now follows the sample rate, and the duplicate DSD64/DSD256 helpers are gone.
 - [x] Tests, emulator checks, review, then release 3.40.5.
+
+## Item 10 polish for 3.40.6 (2026-12-19, user said yes)
+- [x] The smart playlist Close button gets a 48 dp touch area with the same icon size.
+- [x] Now Playing cover: a visible details button flips it, a double-tap shows a play or pause pulse with a light vibration, and a screen reader gets a Play or pause action.
+- [x] The mini player has no menu, so Now Playing gets a visible "Show playing song in list" button next to Song details, the same as the long press on the mini player.
+- [x] 55 hard-coded toasts moved to strings.xml with 14 plurals, and the missing-microphone message is no longer wrapped as a file error.
+- [x] Unit tests, emulator checks, review, then release 3.40.6.

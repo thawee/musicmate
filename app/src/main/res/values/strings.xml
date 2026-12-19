@@ -489,6 +489,9 @@
     <string name="action_open_player">Open player</string>
     <string name="cd_song_details">Song details</string>
     <string name="cd_show_playing_song">Show playing song in list</string>
+    <string name="cd_show_audio_details">Show audio details</string>
+    <string name="cd_show_album_artwork">Show album artwork</string>
+    <string name="cd_play_or_pause">Play or pause</string>
     <string name="action_retry">Retry</string>
     <string name="error_play_collection_empty">No playable tracks in this collection</string>
     <string name="error_play_collection">Couldn\'t play this collection</string>
@@ -840,4 +843,101 @@
     <string name="notification_channel_players">Players and media server</string>
     <string name="notification_channel_players_description">Playback on DLNA and other players, and the media server status</string>
     <string name="notification_media_server_running">Media server on</string>
+    <!-- Toasts -->
+    <plurals name="toast_auto_tagged_songs">
+        <item quantity="one">Auto-tagged %1$d song</item>
+        <item quantity="other">Auto-tagged %1$d songs</item>
+    </plurals>
+    <string name="toast_no_new_tags">No new tags found</string>
+    <string name="toast_auto_tag_failed">Auto-tag failed</string>
+    <string name="toast_search_match_one_song">Select only one song for Search &amp; Match</string>
+    <string name="toast_musicbrainz_no_matches">No matches found on MusicBrainz</string>
+    <string name="toast_musicbrainz_search_failed">Couldn\'t search MusicBrainz</string>
+    <string name="toast_match_applied">Match applied</string>
+    <string name="toast_match_no_changes">No changes applied</string>
+    <string name="toast_match_apply_failed">Couldn\'t apply the selected match</string>
+    <plurals name="toast_encoding_fixed_fields">
+        <item quantity="one">Fixed the encoding of %1$d field</item>
+        <item quantity="other">Fixed the encoding of %1$d fields</item>
+    </plurals>
+    <string name="toast_playback_not_connected">Playback service not connected</string>
+    <string name="toast_playing_next_title">Playing next: %1$s</string>
+    <plurals name="toast_added_songs_to_queue">
+        <item quantity="one">Added %1$d song to the queue</item>
+        <item quantity="other">Added %1$d songs to the queue</item>
+    </plurals>
+    <plurals name="toast_cleaned_tag_noise">
+        <item quantity="one">Cleaned tag noise on %1$d song</item>
+        <item quantity="other">Cleaned tag noise on %1$d songs</item>
+    </plurals>
+    <plurals name="toast_formatted_title_case">
+        <item quantity="one">Formatted %1$d song in Title Case</item>
+        <item quantity="other">Formatted %1$d songs in Title Case</item>
+    </plurals>
+    <string name="toast_saving_and_closing">Saving and closing…</string>
+    <string name="toast_cover_art_save_failed">Couldn\'t save the cover art. Your edits are kept. Tap Save to try again.</string>
+    <string name="toast_choose_microphone_first">Choose a microphone first.</string>
+    <plurals name="toast_saved_songs">
+        <item quantity="one">Saved %1$d song</item>
+        <item quantity="other">Saved %1$d songs</item>
+    </plurals>
+    <plurals name="toast_saved_songs_some_failed">
+        <item quantity="one">Saved %1$d song, %2$d failed</item>
+        <item quantity="other">Saved %1$d songs, %2$d failed</item>
+    </plurals>
+    <plurals name="toast_full_clean_applied">
+        <item quantity="one">Full clean applied to %1$d song</item>
+        <item quantity="other">Full clean applied to %1$d songs</item>
+    </plurals>
+    <string name="toast_clean_failed">Couldn\'t clean the tags: %1$s</string>
+    <string name="toast_no_embedded_cover_art">No embedded cover art found</string>
+    <string name="toast_cover_art_extracted">Cover art extracted to folder</string>
+    <plurals name="toast_cover_art_extracted_some">
+        <item quantity="one">Cover art extracted for %1$d of %2$d file</item>
+        <item quantity="other">Cover art extracted for %1$d of %2$d files</item>
+    </plurals>
+    <string name="toast_cover_art_removed">Cover art removed</string>
+    <plurals name="toast_cover_art_removed_some">
+        <item quantity="one">Removed cover art from %1$d of %2$d file</item>
+        <item quantity="other">Removed cover art from %1$d of %2$d files</item>
+    </plurals>
+    <string name="toast_photo_picker_failed">Couldn\'t open the photo picker</string>
+    <string name="toast_cover_art_load_failed">Couldn\'t load the cover art. Choose another image.</string>
+    <string name="toast_cover_art_selected">Cover art selected. Tap Save to apply.</string>
+    <string name="toast_local_network_needed">Allow Local network access in app settings to stream to DLNA players.</string>
+    <string name="toast_library_scan_failed">Library scan failed. Run it again from Folders.</string>
+    <string name="toast_shuffle_repeat_needs_manual">Select Manual queue to turn on shuffle or repeat</string>
+    <string name="toast_queue_cleared">Queue cleared</string>
+    <string name="toast_server_url_copied">Server URL copied to clipboard</string>
+    <string name="toast_smart_playlist_created">Smart playlist \"%1$s\" created</string>
+    <plurals name="toast_sleep_timer_minutes">
+        <item quantity="one">Sleep timer set for %1$d minute</item>
+        <item quantity="other">Sleep timer set for %1$d minutes</item>
+    </plurals>
+    <string name="toast_sleep_timer_end_of_song">Sleep timer set to stop after this song</string>
+    <string name="toast_sleep_timer_off">Sleep timer turned off</string>
+    <string name="toast_playing_next">Playing next</string>
+    <string name="toast_added_to_queue">Added to queue</string>
+    <string name="toast_bluetooth_settings_failed">Couldn\'t open Bluetooth settings</string>
+    <plurals name="toast_extracted_tags_songs">
+        <item quantity="one">Extracted tags for %1$d song</item>
+        <item quantity="other">Extracted tags for %1$d songs</item>
+    </plurals>
+    <string name="toast_no_tags_from_file_names">No matching tags found in the file names</string>
+    <plurals name="toast_reformatted_songs">
+        <item quantity="one">Reformatted %1$d song</item>
+        <item quantity="other">Reformatted %1$d songs</item>
+    </plurals>
+    <plurals name="toast_reformatted_songs_thai_fixed">
+        <item quantity="one">Reformatted %1$d song and fixed Thai encoding on %2$d</item>
+        <item quantity="other">Reformatted %1$d songs and fixed Thai encoding on %2$d</item>
+    </plurals>
+    <string name="toast_target_import_failed">Couldn\'t import the target</string>
+    <string name="toast_target_import_failed_reason">Couldn\'t import the target: %1$s</string>
+    <string name="toast_mic_calibration_read_failed">Couldn\'t read the calibration file</string>
+    <string name="toast_mic_calibration_read_failed_reason">Couldn\'t read the calibration file: %1$s</string>
+    <string name="toast_calibration_needs_mic">Calibration needs the microphone. Allow it in Settings, Apps, MusicMate, Permissions.</string>
+    <string name="toast_car_play_needs_nearby">To play when the car connects, allow Nearby devices for MusicMate in Android settings.</string>
+    <string name="toast_speed_volume_needs_location">To raise the volume at speed, set Location to Allow all the time for MusicMate in Android settings.</string>
+    <string name="toast_diagnostics_copied">Diagnostics copied to clipboard</string>
 </resources>

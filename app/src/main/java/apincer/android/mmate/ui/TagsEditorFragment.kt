@@ -285,7 +285,7 @@ class TagsEditorFragment : Fragment() {
                     host.stopProgressBar()
                     if (allSaved) {
                         host.refreshDisplayTag()
-                        Toast.makeText(host, "Saved $success item(s)", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(host, host.resources.getQuantityString(R.plurals.toast_saved_songs, success, success), Toast.LENGTH_SHORT).show()
                         onComplete?.run()
                     } else {
                         com.google.android.material.dialog.MaterialAlertDialogBuilder(host)
@@ -364,9 +364,9 @@ class TagsEditorFragment : Fragment() {
             editorState.yearModified = yearExtracted
             tagsActivity.setDirty(true)
             tagsActivity.refreshDisplayTag()
-            Toast.makeText(context, "Extracted tags for $matchedCount track(s)", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, tagsActivity.resources.getQuantityString(R.plurals.toast_extracted_tags_songs, matchedCount, matchedCount), Toast.LENGTH_SHORT).show()
         } else {
-            Toast.makeText(context, "No matching tags extracted from filename(s)", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, R.string.toast_no_tags_from_file_names, Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -426,8 +426,8 @@ class TagsEditorFragment : Fragment() {
                 tagsActivity.setDirty(true)
                 tagsActivity.refreshDisplayTag()
                 tagsActivity.stopProgressBar()
-                var msg = "Reformatted $total track(s)"
-                if (thaiFixed > 0) msg += " (Fixed Thai encoding on $thaiFixed)"
+                val msg = if (thaiFixed > 0) tagsActivity.resources.getQuantityString(R.plurals.toast_reformatted_songs_thai_fixed, total, total, thaiFixed)
+                    else tagsActivity.resources.getQuantityString(R.plurals.toast_reformatted_songs, total, total)
                 Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
             }
         }.exceptionally {

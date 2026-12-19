@@ -489,7 +489,7 @@ public class MainActivity extends AppCompatActivity implements apincer.android.m
                     if (granted && action != null) {
                         action.run();
                     } else if (!granted) {
-                        android.widget.Toast.makeText(this, "Allow Local network access in app settings to stream to DLNA players.", android.widget.Toast.LENGTH_LONG).show();
+                        android.widget.Toast.makeText(this, R.string.toast_local_network_needed, android.widget.Toast.LENGTH_LONG).show();
                     }
                     requestNotificationPermission();
                 });
@@ -617,7 +617,7 @@ public class MainActivity extends AppCompatActivity implements apincer.android.m
                                 viewModel.loadMusicItems(currentCriteria);
                             }
                             if (currentState == WorkInfo.State.FAILED && lastWorkState != null && !lastWorkState.isFinished()) {
-                                android.widget.Toast.makeText(this, "Library scan failed. Run it again from Folders.", android.widget.Toast.LENGTH_LONG).show();
+                                android.widget.Toast.makeText(this, R.string.toast_library_scan_failed, android.widget.Toast.LENGTH_LONG).show();
                             }
                         }
                         lastWorkState = currentState;
@@ -1108,7 +1108,7 @@ public class MainActivity extends AppCompatActivity implements apincer.android.m
 
     private boolean explainSmartQueueOrder() {
         if (playbackService.getQueueManager().getSource() == apincer.music.core.repository.QueueManager.Source.MANUAL) return false;
-        android.widget.Toast.makeText(this, "Select Manual queue to enable shuffle or repeat", android.widget.Toast.LENGTH_SHORT).show();
+        android.widget.Toast.makeText(this, R.string.toast_shuffle_repeat_needs_manual, android.widget.Toast.LENGTH_SHORT).show();
         return true;
     }
 
@@ -1254,7 +1254,7 @@ public class MainActivity extends AppCompatActivity implements apincer.android.m
         if (playbackService != null && playbackService.getQueueManager() != null) {
             playbackService.getQueueManager().emptyPlayingQueue();
             syncQueueState();
-            android.widget.Toast.makeText(this, "Queue cleared", android.widget.Toast.LENGTH_SHORT).show();
+            android.widget.Toast.makeText(this, R.string.toast_queue_cleared, android.widget.Toast.LENGTH_SHORT).show();
         }
     }
 
@@ -1347,7 +1347,7 @@ public class MainActivity extends AppCompatActivity implements apincer.android.m
             android.content.ClipData clip = android.content.ClipData.newPlainText("Server URL", url);
             if (clipboard != null) {
                 clipboard.setPrimaryClip(clip);
-                android.widget.Toast.makeText(this, "Server URL copied to clipboard", android.widget.Toast.LENGTH_SHORT).show();
+                android.widget.Toast.makeText(this, R.string.toast_server_url_copied, android.widget.Toast.LENGTH_SHORT).show();
             }
         }
     }
@@ -1448,7 +1448,7 @@ public class MainActivity extends AppCompatActivity implements apincer.android.m
     @Override
     public void onSmartPlaylistCreated(apincer.music.core.model.PlaylistEntry entry) {
         viewModel.loadMusicItems();
-        android.widget.Toast.makeText(this, "Smart Playlist '" + entry.getName() + "' created", android.widget.Toast.LENGTH_SHORT).show();
+        android.widget.Toast.makeText(this, getString(R.string.toast_smart_playlist_created, entry.getName()), android.widget.Toast.LENGTH_SHORT).show();
     }
 
     @Override
@@ -1496,11 +1496,11 @@ public class MainActivity extends AppCompatActivity implements apincer.android.m
             playbackService.setSleepTimer(minutes, endOfTrack);
             refreshSleepTimerChip();
             if (minutes > 0) {
-                android.widget.Toast.makeText(this, "Sleep timer set for " + minutes + " minutes", android.widget.Toast.LENGTH_SHORT).show();
+                android.widget.Toast.makeText(this, getResources().getQuantityString(R.plurals.toast_sleep_timer_minutes, (int) minutes, minutes), android.widget.Toast.LENGTH_SHORT).show();
             } else if (endOfTrack) {
-                android.widget.Toast.makeText(this, "Sleep timer set to stop after this song", android.widget.Toast.LENGTH_SHORT).show();
+                android.widget.Toast.makeText(this, R.string.toast_sleep_timer_end_of_song, android.widget.Toast.LENGTH_SHORT).show();
             } else {
-                android.widget.Toast.makeText(this, "Sleep timer turned off", android.widget.Toast.LENGTH_SHORT).show();
+                android.widget.Toast.makeText(this, R.string.toast_sleep_timer_off, android.widget.Toast.LENGTH_SHORT).show();
             }
         }
     }
@@ -1726,13 +1726,13 @@ public class MainActivity extends AppCompatActivity implements apincer.android.m
             if (isPlaybackServiceBound && playbackService != null) {
                 playbackService.getQueueManager().addPlayNext(track);
                 syncQueueState();
-                android.widget.Toast.makeText(MainActivity.this, "Playing next", android.widget.Toast.LENGTH_SHORT).show();
+                android.widget.Toast.makeText(MainActivity.this, R.string.toast_playing_next, android.widget.Toast.LENGTH_SHORT).show();
             }
         } else if (actionId == R.id.action_add_queue) {
             if (isPlaybackServiceBound && playbackService != null) {
                 playbackService.getQueueManager().addPlayingQueue(track);
                 syncQueueState();
-                android.widget.Toast.makeText(MainActivity.this, "Added to queue", android.widget.Toast.LENGTH_SHORT).show();
+                android.widget.Toast.makeText(MainActivity.this, R.string.toast_added_to_queue, android.widget.Toast.LENGTH_SHORT).show();
             }
         } else if (actionId == R.id.action_add_to_playlist) {
             AddToPlaylistDialog.show(this, track, () -> {
@@ -1925,7 +1925,7 @@ public class MainActivity extends AppCompatActivity implements apincer.android.m
             Intent intent = new Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS);
             startActivity(intent);
         } catch (Exception e) {
-            android.widget.Toast.makeText(this, "Unable to open Bluetooth settings", android.widget.Toast.LENGTH_SHORT).show();
+            android.widget.Toast.makeText(this, R.string.toast_bluetooth_settings_failed, android.widget.Toast.LENGTH_SHORT).show();
         }
     }
 

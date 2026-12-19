@@ -18,6 +18,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
+import apincer.android.mmate.R
 import apincer.android.mmate.audio.calibration.CalibrationWizard
 import apincer.android.mmate.audio.calibration.CalibrationOutput
 import apincer.android.mmate.audio.calibration.MicCalibration
@@ -69,7 +70,7 @@ class CarCalibrationActivity : ComponentActivity() {
                             wizard.setTarget(target)
                             targetName = target.source
                         } catch (error: Exception) {
-                            Toast.makeText(this@CarCalibrationActivity, error.message ?: "Could not import target", Toast.LENGTH_LONG).show()
+                            Toast.makeText(this@CarCalibrationActivity, error.message?.let { getString(R.string.toast_target_import_failed_reason, it) } ?: getString(R.string.toast_target_import_failed), Toast.LENGTH_LONG).show()
                         }
                     }
                 }
@@ -91,10 +92,16 @@ class CarCalibrationActivity : ComponentActivity() {
                                 val bytes = requireNotNull(contentResolver.openInputStream(uri)).use { it.readNBytes(MicCalibration.MAX_BYTES + 1) }
                                 MicCalibration.parse(bytes.toString(Charsets.UTF_8), label)
                             }
-                            micCalibrations.put(requireNotNull(micName) { "Choose a microphone first." }, calibration)
-                            useMicCalibration(calibration)
+                            // Its own message: the read failure below would wrap it as a file problem
+                            val mic = micName
+                            if (mic == null) {
+                                Toast.makeText(this@CarCalibrationActivity, R.string.toast_choose_microphone_first, Toast.LENGTH_LONG).show()
+                            } else {
+                                micCalibrations.put(mic, calibration)
+                                useMicCalibration(calibration)
+                            }
                         } catch (error: Exception) {
-                            Toast.makeText(this@CarCalibrationActivity, error.message ?: "Could not read the calibration file", Toast.LENGTH_LONG).show()
+                            Toast.makeText(this@CarCalibrationActivity, error.message?.let { getString(R.string.toast_mic_calibration_read_failed_reason, it) } ?: getString(R.string.toast_mic_calibration_read_failed), Toast.LENGTH_LONG).show()
                         }
                     }
                 }
@@ -107,7 +114,7 @@ class CarCalibrationActivity : ComponentActivity() {
                 val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted ->
                     val mic = granted[Manifest.permission.RECORD_AUDIO] ?: true
                     if (mic) pending?.invoke()
-                    else Toast.makeText(this, "Calibration needs the microphone. Allow it in Settings, Apps, MusicMate, Permissions.", Toast.LENGTH_LONG).show()
+                    else Toast.makeText(this, R.string.toast_calibration_needs_mic, Toast.LENGTH_LONG).show()
                     pending = null
                 }
                 fun withMic(action: () -> Unit) {

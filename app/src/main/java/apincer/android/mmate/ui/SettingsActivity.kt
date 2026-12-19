@@ -12,6 +12,7 @@ import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.runtime.*
 import androidx.core.view.WindowCompat
 import androidx.preference.PreferenceManager
+import apincer.android.mmate.R
 import apincer.android.mmate.ui.compose.MusicMateTheme
 import apincer.android.mmate.ui.compose.SettingsScreen
 import apincer.android.mmate.worker.LoudnessWorker
@@ -26,7 +27,7 @@ class SettingsActivity : ComponentActivity() {
     private val bluetoothPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (!granted) {
             setPlayWhenCarConnects(false)
-            Toast.makeText(this, "To play when the car connects, allow Nearby devices for MusicMate in Android settings.", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, R.string.toast_car_play_needs_nearby, Toast.LENGTH_LONG).show()
         }
     }
 
@@ -44,7 +45,7 @@ class SettingsActivity : ComponentActivity() {
 
     private fun refuseLouderAtSpeed() {
         setLouderAtSpeed(false)
-        Toast.makeText(this, "To raise the volume at speed, set Location to Allow all the time for MusicMate in Android settings.", Toast.LENGTH_LONG).show()
+        Toast.makeText(this, R.string.toast_speed_volume_needs_location, Toast.LENGTH_LONG).show()
     }
 
     private fun setLouderAtSpeed(enabled: Boolean) {

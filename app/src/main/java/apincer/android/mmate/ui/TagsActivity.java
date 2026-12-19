@@ -903,9 +903,9 @@ public class TagsActivity extends AppCompatActivity {
                 redisplayTag();
                 stopProgressBar();
                 if (fixed > 0) {
-                    Toast.makeText(this, "Auto-tagged " + fixed + " items", Toast.LENGTH_SHORT).show();
+                    Toast.makeText(this, getResources().getQuantityString(R.plurals.toast_auto_tagged_songs, fixed, fixed), Toast.LENGTH_SHORT).show();
                 } else {
-                    Toast.makeText(this, "No new tags found", Toast.LENGTH_SHORT).show();
+                    Toast.makeText(this, R.string.toast_no_new_tags, Toast.LENGTH_SHORT).show();
                 }
             });
         }).exceptionally(throwable -> {
@@ -913,7 +913,7 @@ public class TagsActivity extends AppCompatActivity {
                 if (isDestroyed() || isFinishing()) return;
                 redisplayTag();
                 stopProgressBar();
-                Toast.makeText(this, "Error during auto-tag", Toast.LENGTH_SHORT).show();
+                Toast.makeText(this, R.string.toast_auto_tag_failed, Toast.LENGTH_SHORT).show();
             });
             return null;
         });
@@ -927,7 +927,7 @@ public class TagsActivity extends AppCompatActivity {
         List<Track> items = getEditItems();
         if (items.isEmpty()) return;
         if (items.size() > 1) {
-            Toast.makeText(this, "Please select only one track for Search & Match", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, R.string.toast_search_match_one_song, Toast.LENGTH_SHORT).show();
             return;
         }
         
@@ -951,7 +951,7 @@ public class TagsActivity extends AppCompatActivity {
             runOnUiThread(() -> {
                 stopProgressBar();
                 if (results.isEmpty()) {
-                    Toast.makeText(this, "No matches found on MusicBrainz", Toast.LENGTH_SHORT).show();
+                    Toast.makeText(this, R.string.toast_musicbrainz_no_matches, Toast.LENGTH_SHORT).show();
                     return;
                 }
                 showSearchResultsDialog(item, results);
@@ -959,7 +959,7 @@ public class TagsActivity extends AppCompatActivity {
         }).exceptionally(throwable -> {
             runOnUiThread(() -> {
                 stopProgressBar();
-                Toast.makeText(this, "Error searching MusicBrainz", Toast.LENGTH_SHORT).show();
+                Toast.makeText(this, R.string.toast_musicbrainz_search_failed, Toast.LENGTH_SHORT).show();
             });
             return null;
         });
@@ -1042,9 +1042,9 @@ public class TagsActivity extends AppCompatActivity {
                 }
                 stopProgressBar();
                 if (changed) {
-                    Toast.makeText(this, "Match applied successfully", Toast.LENGTH_SHORT).show();
+                    Toast.makeText(this, R.string.toast_match_applied, Toast.LENGTH_SHORT).show();
                 } else {
-                    Toast.makeText(this, "No changes applied", Toast.LENGTH_SHORT).show();
+                    Toast.makeText(this, R.string.toast_match_no_changes, Toast.LENGTH_SHORT).show();
                 }
             });
         }).exceptionally(throwable -> {
@@ -1052,7 +1052,7 @@ public class TagsActivity extends AppCompatActivity {
                 if (isDestroyed() || isFinishing()) return;
                 redisplayTag();
                 stopProgressBar();
-                Toast.makeText(this, "Error applying selected match", Toast.LENGTH_SHORT).show();
+                Toast.makeText(this, R.string.toast_match_apply_failed, Toast.LENGTH_SHORT).show();
             });
             return null;
         });
@@ -1101,7 +1101,7 @@ public class TagsActivity extends AppCompatActivity {
                 if (isDestroyed() || isFinishing()) return;
                 redisplayTag();
                 stopProgressBar();
-                Toast.makeText(this, "Fixed encoding for " + fixed + " fields", Toast.LENGTH_SHORT).show();
+                Toast.makeText(this, getResources().getQuantityString(R.plurals.toast_encoding_fixed_fields, fixed, fixed), Toast.LENGTH_SHORT).show();
             });
         }).exceptionally(throwable -> {
             runOnUiThread(() -> {
@@ -1134,7 +1134,7 @@ public class TagsActivity extends AppCompatActivity {
             playbackService.playSong(track);
             showPlayingSnackbar(getString(R.string.snackbar_playing, track.getTitle()));
         } else {
-            Toast.makeText(this, "Playback service not connected", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, R.string.toast_playback_not_connected, Toast.LENGTH_SHORT).show();
         }
     }
 
@@ -1217,9 +1217,9 @@ public class TagsActivity extends AppCompatActivity {
 
         if (playbackService != null && playbackService.getQueueManager() != null) {
             playbackService.getQueueManager().addPlayNext(track);
-            Toast.makeText(this, "Playing next: " + track.getTitle(), Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, getString(R.string.toast_playing_next_title, track.getTitle()), Toast.LENGTH_SHORT).show();
         } else {
-            Toast.makeText(this, "Playback service not connected", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, R.string.toast_playback_not_connected, Toast.LENGTH_SHORT).show();
         }
     }
 
@@ -1229,7 +1229,7 @@ public class TagsActivity extends AppCompatActivity {
             playbackService.playSong(track);
             showPlayingSnackbar(getString(R.string.snackbar_playing, track.getTitle()));
         } else {
-            Toast.makeText(this, "Playback service not connected", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, R.string.toast_playback_not_connected, Toast.LENGTH_SHORT).show();
         }
     }
 
@@ -1244,7 +1244,7 @@ public class TagsActivity extends AppCompatActivity {
             }
             showPlayingSnackbar(getString(R.string.snackbar_playing_tracks, tracks.size()));
         } else {
-            Toast.makeText(this, "Playback service not connected", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, R.string.toast_playback_not_connected, Toast.LENGTH_SHORT).show();
         }
     }
 
@@ -1254,9 +1254,9 @@ public class TagsActivity extends AppCompatActivity {
             for (Track t : tracks) {
                 playbackService.getQueueManager().addPlayingQueue(t);
             }
-            Toast.makeText(this, "Added " + tracks.size() + " track(s) to queue", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, getResources().getQuantityString(R.plurals.toast_added_songs_to_queue, tracks.size(), tracks.size()), Toast.LENGTH_SHORT).show();
         } else {
-            Toast.makeText(this, "Playback service not connected", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, R.string.toast_playback_not_connected, Toast.LENGTH_SHORT).show();
         }
     }
 
@@ -1268,9 +1268,9 @@ public class TagsActivity extends AppCompatActivity {
             for (Track t : items) {
                 playbackService.getQueueManager().addPlayingQueue(t);
             }
-            Toast.makeText(this, "Added " + items.size() + " track(s) to queue", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, getResources().getQuantityString(R.plurals.toast_added_songs_to_queue, items.size(), items.size()), Toast.LENGTH_SHORT).show();
         } else {
-            Toast.makeText(this, "Playback service not connected", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, R.string.toast_playback_not_connected, Toast.LENGTH_SHORT).show();
         }
     }
 
@@ -1308,7 +1308,7 @@ public class TagsActivity extends AppCompatActivity {
 
         redisplayTag();
         setDirty(true);
-        Toast.makeText(this, "Cleaned tag noise on " + cleaned + " track(s)", Toast.LENGTH_SHORT).show();
+        Toast.makeText(this, getResources().getQuantityString(R.plurals.toast_cleaned_tag_noise, cleaned, cleaned), Toast.LENGTH_SHORT).show();
     }
 
     private void doFormatTitleCase() {
@@ -1344,7 +1344,7 @@ public class TagsActivity extends AppCompatActivity {
 
         redisplayTag();
         setDirty(true);
-        Toast.makeText(this, "Formatted Title Case on " + formatted + " track(s)", Toast.LENGTH_SHORT).show();
+        Toast.makeText(this, getResources().getQuantityString(R.plurals.toast_formatted_title_case, formatted, formatted), Toast.LENGTH_SHORT).show();
     }
 
     private String toTitleCase(String input) {
@@ -1367,7 +1367,7 @@ public class TagsActivity extends AppCompatActivity {
 
     private void doSaveAndFinish(TagsEditorFragment fragment) {
         if (fragment != null) {
-            Toast.makeText(this, "Saving & closing...", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, R.string.toast_saving_and_closing, Toast.LENGTH_SHORT).show();
             fragment.doSaveMediaItem(() -> {
                 // Called on completion — safe to finish now
                 runOnUiThread(this::finish);
@@ -1413,7 +1413,7 @@ public class TagsActivity extends AppCompatActivity {
                     stopProgressBar();
                     setDirty(true);
                     setSaveInProgress(false);
-                    Toast.makeText(this, "Couldn't save cover art. Your edits are retained. Try Save again.", Toast.LENGTH_LONG).show();
+                    Toast.makeText(this, R.string.toast_cover_art_save_failed, Toast.LENGTH_LONG).show();
                 });
                 return;
             }
@@ -1440,9 +1440,9 @@ public class TagsActivity extends AppCompatActivity {
                 completeSaveFeedback(allSaved && successCount > 0);
                 redisplayTag();
                 if (failedCount == 0) {
-                    Toast.makeText(this, "Saved " + successCount + " item(s)", Toast.LENGTH_SHORT).show();
+                    Toast.makeText(this, getResources().getQuantityString(R.plurals.toast_saved_songs, successCount, successCount), Toast.LENGTH_SHORT).show();
                 } else {
-                    Toast.makeText(this, "Saved " + successCount + " item(s), " + failedCount + " failed", Toast.LENGTH_SHORT).show();
+                    Toast.makeText(this, getResources().getQuantityString(R.plurals.toast_saved_songs_some_failed, successCount, successCount, failedCount), Toast.LENGTH_SHORT).show();
                 }
                 if (allSaved && onComplete != null) onComplete.run();
             });
@@ -1450,7 +1450,7 @@ public class TagsActivity extends AppCompatActivity {
     }
 
     private void doSaveAndFinishDirectly() {
-        Toast.makeText(this, "Saving & closing...", Toast.LENGTH_SHORT).show();
+        Toast.makeText(this, R.string.toast_saving_and_closing, Toast.LENGTH_SHORT).show();
         doSaveMediaItemsDirectly(this::finish);
     }
 
@@ -1516,20 +1516,20 @@ public class TagsActivity extends AppCompatActivity {
                     item.setAlbum(toTitleCase(item.getAlbum()));
                 }
             }
-            return String.format(Locale.getDefault(), "Full Clean Pipeline applied to %d track(s)", items.size());
+            return getResources().getQuantityString(R.plurals.toast_full_clean_applied, items.size(), items.size());
         }).thenAccept(msg -> {
             runOnUiThread(() -> {
                 if (isDestroyed() || isFinishing()) return;
                 redisplayTag();
                 setDirty(true);
                 stopProgressBar();
-                Toast.makeText(this, "⚡ " + msg, Toast.LENGTH_SHORT).show();
+                Toast.makeText(this, msg, Toast.LENGTH_SHORT).show();
             });
         }).exceptionally(ex -> {
             runOnUiThread(() -> {
                 if (isDestroyed() || isFinishing()) return;
                 stopProgressBar();
-                Toast.makeText(this, "Clean failed: " + ex.getMessage(), Toast.LENGTH_SHORT).show();
+                Toast.makeText(this, getString(R.string.toast_clean_failed, ex.getMessage()), Toast.LENGTH_SHORT).show();
             });
             return null;
         });
@@ -1571,9 +1571,9 @@ public class TagsActivity extends AppCompatActivity {
             stopProgressBar();
             Track current = viewModel.displayTag.getValue();
             if (current != null) loadImages(current);
-            String message = extracted == 0 ? "No embedded cover art found"
-                    : extracted == items.size() ? "Cover art extracted to folder"
-                    : "Cover art extracted for " + extracted + " of " + items.size() + " files";
+            String message = extracted == 0 ? getString(R.string.toast_no_embedded_cover_art)
+                    : extracted == items.size() ? getString(R.string.toast_cover_art_extracted)
+                    : getResources().getQuantityString(R.plurals.toast_cover_art_extracted_some, items.size(), extracted, items.size());
             Toast.makeText(this, message, Toast.LENGTH_SHORT).show();
         })).exceptionally(ex -> {
             runOnUiThread(this::stopProgressBar);
@@ -1612,8 +1612,8 @@ public class TagsActivity extends AppCompatActivity {
             if (isDestroyed() || isFinishing()) return;
             redisplayTag();
             stopProgressBar();
-            String message = removed == items.size() ? "Cover art removed"
-                    : "Removed cover art from " + removed + " of " + items.size() + " files";
+            String message = removed == items.size() ? getString(R.string.toast_cover_art_removed)
+                    : getResources().getQuantityString(R.plurals.toast_cover_art_removed_some, items.size(), removed, items.size());
             Toast.makeText(this, message, Toast.LENGTH_SHORT).show();
         })).exceptionally(ex -> {
             runOnUiThread(this::stopProgressBar);
@@ -1640,7 +1640,7 @@ public class TagsActivity extends AppCompatActivity {
                                     .setMediaType(ActivityResultContracts.PickVisualMedia.ImageOnly.INSTANCE)
                                     .build());
                         } catch (Exception e) {
-                            Toast.makeText(this, "Could not open photo picker", Toast.LENGTH_SHORT).show();
+                            Toast.makeText(this, R.string.toast_photo_picker_failed, Toast.LENGTH_SHORT).show();
                         }
                     } else if (which == 2) {
                         doExtractEmbedCoverart();
@@ -1694,12 +1694,12 @@ public class TagsActivity extends AppCompatActivity {
                     loadImages(current);
                 }
                 stopProgressBar();
-                Toast.makeText(this, "Cover art selected. Tap Save to apply.", Toast.LENGTH_SHORT).show();
+                Toast.makeText(this, R.string.toast_cover_art_selected, Toast.LENGTH_SHORT).show();
             });
         }).exceptionally(ex -> {
             runOnUiThread(() -> {
                 stopProgressBar();
-                Toast.makeText(this, "Couldn't load cover art. Please choose another image.", Toast.LENGTH_LONG).show();
+                Toast.makeText(this, R.string.toast_cover_art_load_failed, Toast.LENGTH_LONG).show();
             });
             return null;
         });

@@ -230,7 +230,7 @@ private fun copyDiagnostics(context: Context, track: Track, techData: TechData, 
 
     val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
     clipboard?.setPrimaryClip(ClipData.newPlainText("MusicMate Audio Diagnostics", sb.toString()))
-    Toast.makeText(context, "Diagnostics copied to clipboard", Toast.LENGTH_SHORT).show()
+    Toast.makeText(context, R.string.toast_diagnostics_copied, Toast.LENGTH_SHORT).show()
 }
 
 @Composable
