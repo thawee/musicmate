@@ -330,7 +330,8 @@ public class MusicMateServiceImpl extends MediaLibraryService implements Playbac
             MediaNotificationBuilder.cancelPending();
             super.onUpdateNotification(session, startInForegroundRequired);
         } else {
-            updateNotification(getApplicationContext(), getNowPlayingSong(), getActivePlayer(), mediaHub.getStatus().getValue(), isPlaying());
+            updateNotification(getApplicationContext(), getNowPlayingSong(), getActivePlayer(), mediaHub.getStatus().getValue(), isPlaying(),
+                    !isMonitoredStream(getActivePlayer()));
         }
     }
 
@@ -341,7 +342,8 @@ public class MusicMateServiceImpl extends MediaLibraryService implements Playbac
     @OptIn(markerClass = UnstableApi.class)
     private void refreshSession() {
         if (mediaLibrarySession == null) {
-            updateNotification(getApplicationContext(), getNowPlayingSong(), getActivePlayer(), mediaHub.getStatus().getValue(), isPlaying());
+            updateNotification(getApplicationContext(), getNowPlayingSong(), getActivePlayer(), mediaHub.getStatus().getValue(), isPlaying(),
+                    !isMonitoredStream(getActivePlayer()));
             return;
         }
         // No target yet (a cold start from a headset key or the resume card) keeps ExoPlayer, which resumption loads into
@@ -988,6 +990,12 @@ public class MusicMateServiceImpl extends MediaLibraryService implements Playbac
     }
 
     private void playSong(Track song, boolean newInstance) {
+        // Another controller drives a monitored stream: starting a song here would play it on the phone
+        PlaybackTarget active = getActivePlayer();
+        if (isMonitoredStream(active)) {
+            Log.d(TAG, "Ignoring play for monitored stream " + active.getDisplayName());
+            return;
+        }
         startSong(song, newInstance);
         currentPlayerFlow.getValue().ifPresent(playbackTarget -> {
             if (isControllable(playbackTarget)) {
@@ -1949,7 +1957,7 @@ public class MusicMateServiceImpl extends MediaLibraryService implements Playbac
     }
 
     /** A streaming target MusicMate only follows: transport commands cannot reach it. */
-    private boolean isMonitoredStream(PlaybackTarget player) {
+    public boolean isMonitoredStream(PlaybackTarget player) {
         return player != null && player.isStreaming() && !isControllable(player);
     }
 

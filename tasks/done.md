@@ -1233,3 +1233,15 @@ Findings and evidence are in the scratchpad report `engagement-musicmate-2026-12
 - [x] jitpack is scoped, CI actions are pinned by SHA, and the wrapper has a checksum (AND-SUP-002..004).
 - [x] Unit tests, build, and an emulator retest of /ws and START_SERVER pass.
   Result: core 304, server-jupnp 47, app 512 unit tests pass; UntrustedControllerTest 2/2 on emulator; /ws foreign Origin and rebinding Host get 403, same-origin 101; shell START_SERVER ignored, in-app Start works.
+
+## Monitored-stream notification and delete/move (2026-12-19)
+- [x] Hide the notification transport buttons for a monitored stream (an outside DLNA controller), since the service ignores every tap.
+- [x] Stop `onTrackDeleted` from starting local ExoPlayer playback when the deleted or moved track is the one a monitored stream is playing.
+- [x] Build, run unit tests, and check the notification actions with `dumpsys notification` on an emulator.
+
+## Follow-only stream guards and file-operation order (2026-12-19)
+- [x] Make `playSong` refuse while a monitored stream is active, so web UI, queue taps, library plays and fallbacks cannot start the phone over an outside controller; drop the now-redundant `onTrackDeleted` guard.
+- [x] Clear `AndroidPlayerController.playbackTargetId` in `unregisterCallback`, so a stale "local" id cannot start ExoPlayer after a switch away.
+- [x] Disable Now Playing play, skip and seek while a monitored stream is active (no hint text; the output badge already names the controller's player).
+- [x] Send the track-removed notice from `FileOperationTask` only after a delete or move succeeds.
+- [x] Extend `MonitoredStreamDeleteProbe` with a queue-tap case; run unit tests, the three service probes, and both flavor builds.

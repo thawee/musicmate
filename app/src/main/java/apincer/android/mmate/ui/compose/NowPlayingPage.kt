@@ -192,7 +192,10 @@ fun NowPlayingPage(
 
     val track = state.track.value
     val hasTrack = track != null
-    val playControlsEnabled = UiLayoutPolicy.playControlsEnabled(hasTrack, canStartPlayback)
+    val drivable = state.transportEnabled.value
+    val playControlsEnabled = UiLayoutPolicy.playControlsEnabled(hasTrack, canStartPlayback, drivable)
+    val seekControlsEnabled = UiLayoutPolicy.transportControlsEnabled(hasTrack, drivable)
+    // Shuffle, repeat and the sleep timer act on this phone's queue, so they stay on for a followed stream
     val controlsEnabled = UiLayoutPolicy.transportControlsEnabled(hasTrack)
     val bitmap = state.albumArt.value
     val duration = state.durationMs.value
@@ -308,7 +311,7 @@ fun NowPlayingPage(
                 }
                 .pointerInput(Unit) {
                     detectTapGestures(
-                        onDoubleTap = { onPlayPause() },
+                        onDoubleTap = { if (playControlsEnabled) onPlayPause() },
                         onTap = { flipped = !flipped }
                     )
                 }
@@ -737,7 +740,7 @@ fun NowPlayingPage(
             @OptIn(ExperimentalMaterial3Api::class)
             Slider(
                 value = if (isDragging) dragPosition else (if (duration > 0) progress.toFloat() / duration.toFloat() else 0f),
-                enabled = controlsEnabled,
+                enabled = seekControlsEnabled,
                 onValueChange = { pos ->
                     if (!isDragging) isDragging = true
                     dragPosition = pos
@@ -955,7 +958,7 @@ fun NowPlayingPage(
                         haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
                         onPrevious()
                     },
-                    enabled = controlsEnabled,
+                    enabled = seekControlsEnabled,
                     modifier = Modifier
                         .size(80.dp)
                         .semantics { contentDescription = context.getString(R.string.cd_previous_track) }
@@ -969,7 +972,7 @@ fun NowPlayingPage(
                         Icon(
                             painterResource(id = R.drawable.ic_skip_previous_rounded),
                             contentDescription = null,
-                            tint = if (controlsEnabled) Color.White else Color(0x66FFFFFF),
+                            tint = if (seekControlsEnabled) Color.White else Color(0x66FFFFFF),
                             modifier = Modifier.size(28.dp)
                         )
                     }

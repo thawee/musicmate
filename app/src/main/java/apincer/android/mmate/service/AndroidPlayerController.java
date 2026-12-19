@@ -341,6 +341,8 @@ public class AndroidPlayerController {
     public void unregisterCallback() {
         stopProgressUpdate();
         this.playbackCallback = null;
+        // A stale "local" id would let play() start ExoPlayer after a switch to a stream
+        this.playbackTargetId = null;
     }
 
     private final Runnable mUpdateProgressRunnable = new Runnable() {

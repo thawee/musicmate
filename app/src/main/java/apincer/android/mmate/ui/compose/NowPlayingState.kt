@@ -50,4 +50,6 @@ class NowPlayingState {
     val carDspAvailable = mutableStateOf(false)
     /** The renderer or app playing instead of this phone, where on-device tuning cannot run. */
     val remoteTarget = mutableStateOf<String?>(null)
+    /** False while another controller drives the stream: play, skip and seek would be ignored. */
+    val transportEnabled = mutableStateOf(true)
 }

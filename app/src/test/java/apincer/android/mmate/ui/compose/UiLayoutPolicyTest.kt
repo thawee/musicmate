@@ -72,6 +72,12 @@ class UiLayoutPolicyTest {
     }
 
     @Test
+    fun `a stream another controller drives disables play, skip and seek`() {
+        assertFalse(UiLayoutPolicy.playControlsEnabled(hasTrack = true, canStartPlayback = true, drivable = false))
+        assertFalse(UiLayoutPolicy.transportControlsEnabled(hasTrack = true, drivable = false))
+    }
+
+    @Test
     fun `floating dock requires both visibility request and selected track`() {
         assertFalse(UiLayoutPolicy.showFloatingDock(isRequested = false, hasTrack = false))
         assertFalse(UiLayoutPolicy.showFloatingDock(isRequested = true, hasTrack = false))

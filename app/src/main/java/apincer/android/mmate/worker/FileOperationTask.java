@@ -93,9 +93,9 @@ public class FileOperationTask {
         for (Track tag : selections) {
             MusicMateExecutors.executeParallel(() -> {
                 try {
-                    skipToNext(context, tag);
                     boolean status = fileRepos.deleteMediaItem(tag);
-                    //tagRepos.deleteMediaTag(tag);
+                    // Only a removed track leaves the queue; a failed delete keeps playing it
+                    if (status) skipToNext(context, tag);
                     int progress = (int) Math.ceil(count.incrementAndGet() * rate);
 
                     if (status) {
@@ -127,8 +127,8 @@ public class FileOperationTask {
             MusicMateExecutors.executeParallel(() -> {
                 try {
                     callback.onProgress(tag, (int)(count.get() * rate), "Moving");
-                    skipToNext(context, tag);
                     boolean status = fileRepos.importAudioFile(tag);
+                    if (status) skipToNext(context, tag);
                     int progress = (int) Math.ceil(count.incrementAndGet() * rate);
 
                     if (status) {

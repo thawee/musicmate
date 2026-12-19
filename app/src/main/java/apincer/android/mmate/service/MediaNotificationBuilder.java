@@ -64,14 +64,15 @@ public class MediaNotificationBuilder {
             @Nullable Track track,
             @Nullable PlaybackTarget player,
             MediaServerHub.ServerStatus status,
-            boolean isPlaying) {
+            boolean isPlaying,
+            boolean transportEnabled) {
         long generation = GENERATION.incrementAndGet();
         if (player == null) {
             showServerStatusNotification(context, generation, status);
         } else if (track == null) {
             showPlayerNotification(context, generation, player, status);
         } else {
-            showPlaybackNotification(context, generation, track, player, isPlaying);
+            showPlaybackNotification(context, generation, track, player, isPlaying, transportEnabled);
         }
     }
 
@@ -87,17 +88,18 @@ public class MediaNotificationBuilder {
         return PendingIntent.getService(context, requestCode, intent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
     }
 
-    private static void showPlaybackNotification(Context context, long generation, Track track, PlaybackTarget player, boolean isPlaying) {
+    private static void showPlaybackNotification(Context context, long generation, Track track, PlaybackTarget player,
+                                                 boolean isPlaying, boolean transportEnabled) {
         Target target = new Target() {
             @Override
             public void onSuccess(@NonNull Image result) {
                 Bitmap bitmap = result instanceof BitmapImage bitmapImage ? bitmapImage.getBitmap() : null;
-                showPlaybackNotification(context, generation, player, bitmap != null ? bitmap : loadDefaultAlbumArt(context), track, isPlaying);
+                showPlaybackNotification(context, generation, player, bitmap != null ? bitmap : loadDefaultAlbumArt(context), track, isPlaying, transportEnabled);
             }
 
             @Override
             public void onError(@Nullable Image errorDrawable) {
-                showPlaybackNotification(context, generation, player, loadDefaultAlbumArt(context), track, isPlaying);
+                showPlaybackNotification(context, generation, player, loadDefaultAlbumArt(context), track, isPlaying, transportEnabled);
             }
         };
 
@@ -111,28 +113,25 @@ public class MediaNotificationBuilder {
     }
 
     private static void showPlaybackNotification(Context context, long generation, PlaybackTarget player,
-                                                 @Nullable Bitmap albumArt, Track track, boolean isPlaying) {
+                                                 @Nullable Bitmap albumArt, Track track, boolean isPlaying,
+                                                 boolean transportEnabled) {
         if (generation != GENERATION.get()) return;
         int surface = MaterialColors.getColor(context, com.google.android.material.R.attr.colorSurface, Color.DKGRAY);
         Bitmap art = BitmapHelper.ensureSoftwareBitmap(albumArt);
         if (art == null) {
-            notify(context, generation, buildPlaybackNotification(context, player, null, track, isPlaying, surface));
+            notify(context, generation, buildPlaybackNotification(context, player, null, track, isPlaying, transportEnabled, surface));
             return;
         }
         Palette.from(art).generate(palette -> {
             int dominant = palette != null ? palette.getDominantColor(surface) : surface;
             int color = withAlpha(blendColors(dominant, surface, 0.6f), 0.85f);
-            notify(context, generation, buildPlaybackNotification(context, player, art, track, isPlaying, color));
+            notify(context, generation, buildPlaybackNotification(context, player, art, track, isPlaying, transportEnabled, color));
         });
     }
 
     private static Notification buildPlaybackNotification(Context context, PlaybackTarget player, @Nullable Bitmap art,
-                                                          Track track, boolean isPlaying, int color) {
-        PendingIntent prevIntent = createPendingIntent(context, MusicMateServiceImpl.ACTION_SKIP_PREVIOUS, 1);
-        PendingIntent toggleIntent = createPendingIntent(context, MusicMateServiceImpl.ACTION_TOGGLE_PLAYBACK, 2);
-        PendingIntent nextIntent = createPendingIntent(context, MusicMateServiceImpl.ACTION_SKIP_NEXT, 3);
-
-        return new NotificationCompat.Builder(context, CHANNEL_ID)
+                                                          Track track, boolean isPlaying, boolean transportEnabled, int color) {
+        NotificationCompat.Builder builder = new NotificationCompat.Builder(context, CHANNEL_ID)
                 .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
                 .setSmallIcon(R.drawable.ic_notification_default)
                 .setTicker(track.getTitle())
@@ -142,7 +141,13 @@ public class MediaNotificationBuilder {
                 .setSubText("with " + player.getDisplayName())
                 .setColor(color)
                 .setColorized(true)
-                .setContentIntent(createContentIntent(context))
+                .setContentIntent(createContentIntent(context));
+        // A stream another controller drives ignores every transport command, so it gets no buttons
+        if (!transportEnabled) return builder.setStyle(new MediaStyle()).build();
+        PendingIntent prevIntent = createPendingIntent(context, MusicMateServiceImpl.ACTION_SKIP_PREVIOUS, 1);
+        PendingIntent toggleIntent = createPendingIntent(context, MusicMateServiceImpl.ACTION_TOGGLE_PLAYBACK, 2);
+        PendingIntent nextIntent = createPendingIntent(context, MusicMateServiceImpl.ACTION_SKIP_NEXT, 3);
+        return builder
                 .addAction(R.drawable.ic_previous, "Previous", prevIntent)
                 .addAction(isPlaying ? R.drawable.ic_pause : R.drawable.ic_play_arrow, isPlaying ? "Pause" : "Play", toggleIntent)
                 .addAction(R.drawable.ic_next, "Next", nextIntent)

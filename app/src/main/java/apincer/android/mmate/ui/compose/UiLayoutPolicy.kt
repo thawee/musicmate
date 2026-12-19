@@ -29,10 +29,11 @@ object UiLayoutPolicy {
     fun stackChoiceControls(windowWidthDp: Int, fontScale: Float): Boolean =
         windowWidthDp <= StackedChoicesMaxWidthDp || fontScale >= LargeTextScale
 
-    fun transportControlsEnabled(hasTrack: Boolean): Boolean = hasTrack
+    /** [drivable] is false while another controller drives the stream and ignores this phone's commands. */
+    fun transportControlsEnabled(hasTrack: Boolean, drivable: Boolean = true): Boolean = hasTrack && drivable
 
-    fun playControlsEnabled(hasTrack: Boolean, canStartPlayback: Boolean = false): Boolean =
-        hasTrack || canStartPlayback
+    fun playControlsEnabled(hasTrack: Boolean, canStartPlayback: Boolean = false, drivable: Boolean = true): Boolean =
+        drivable && (hasTrack || canStartPlayback)
 
     fun showFloatingDock(isRequested: Boolean, hasTrack: Boolean): Boolean =
         isRequested && hasTrack
