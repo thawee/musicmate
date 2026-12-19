@@ -1,17 +1,13 @@
-# MusicMate 3.40.0
+# MusicMate 3.40.1
 
-**Delete a track from its menu.** The menu on each song in the library now has Delete in place of Open in External App. It asks before removing the file and shows which file it is. The label and red color match Delete in the tag editor's More actions menu.
+**The phone stays quiet while another DLNA controller is in charge.** When an app such as BubbleUPnP, or a streamer's own app, plays music from MusicMate's server, MusicMate only follows along. Before this fix, tapping a song in the queue, Play All, a Play button in the web UI, or deleting or moving the song being streamed could start that song on the phone, and then Pause, Next and Stop did nothing. Now these are ignored while the other controller is in charge. To play on the phone instead, tap the output name in Now Playing and pick the phone.
 
-**Security fixes from an OWASP Mobile Top 10 review.**
-- A web page from another site can no longer connect to the web UI's live connection. The web UI itself still works by IP address, device name, `.local` or `.lan`.
-- Only MusicMate can start or stop the media server.
-- Other apps can still play, pause and skip, but cannot load their own files or links into the player.
-- Backups keep your library and settings but leave out the Bluetooth route log and crash reports.
-- The DLNA browse cache has a size limit, file paths passed to ffmpeg are quoted safely, and an unknown search type from another app no longer crashes MusicMate.
-- Release builds pin their GitHub Actions and verify the Gradle download.
+**Controls match what works.** For a stream another controller drives, the notification shows the song without Previous, Play/Pause and Next, and Now Playing disables play, skip and seek. Shuffle, repeat and the sleep timer stay available.
 
-**Tested on an Android 16 emulator.** Foreign-origin web connections were refused, the web UI still loaded and connected, a start request from the shell was ignored while the in-app Start worked, and Delete removed only the chosen file.
+**A failed delete or move keeps the song.** If deleting or moving a song fails, it now stays in the queue and keeps playing instead of being skipped.
 
-**Validation.** 304 core, 47 server and 512 app unit tests passed, plus 2 instrumented tests on the emulator.
+**Tested on an Android 16 emulator.** A stream fetched from the Mac with a renderer user agent showed the notification with no buttons, where 3.40.0 showed three. A new instrumented probe covers a queue tap and a delete while a stream is followed, and switching back to the phone; it fails on 3.40.0 and passes now.
 
-Version code: 172. See [CHANGELOG.md](https://github.com/thawee/musicmate/blob/v3.40.0/CHANGELOG.md) for details.
+**Validation.** 513 app unit tests passed in each flavor, plus 6 instrumented tests on the emulator.
+
+Version code: 173. See [CHANGELOG.md](https://github.com/thawee/musicmate/blob/v3.40.1/CHANGELOG.md) for details.

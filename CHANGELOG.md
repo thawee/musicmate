@@ -11,6 +11,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Lazy FLAC allocation:** Deferred audio workspace creation remains excluded from 3.23.0 because prior phone latency/memory results were mixed. Source snapshots and measurements are preserved in PERFORMANCE.md section 14.
 - **Request parser/copy experiment:** The combined framing-validation and copy-reduction change remains excluded from 3.23.0 after higher phone seek maxima. The existing release parser is retained; see PERFORMANCE.md section 13.
 
+## [3.40.1] - 2026-12-19
+
+### Fixed
+- **Outside DLNA controller in charge:** While another controller (for example BubbleUPnP or a streamer's app) plays from MusicMate's server, the phone no longer starts playing over it. Queue taps, Play All, library plays, the web UI's Play buttons and deleting or moving the streamed song used to start the song on the phone, after which Pause, Next and Stop were ignored. To play on the phone, pick it in the player picker.
+- **Notification for an outside controller:** The notification shows the song without Previous, Play/Pause and Next, which did nothing for a stream MusicMate does not drive.
+- **Now Playing for an outside controller:** Play/Pause, Previous, Next, the seek bar and double-tap on the cover are disabled while another controller is in charge. Shuffle, repeat and the sleep timer stay available.
+- **Failed delete or move:** A song whose delete or move fails stays in the queue and keeps playing. Before, it was removed from the queue and skipped as if the operation had worked.
+
 ## [3.40.0] - 2026-12-10
 
 ### Changed
