@@ -95,7 +95,7 @@ public class FileOperationTask {
                 try {
                     boolean status = fileRepos.deleteMediaItem(tag);
                     // Only a removed track leaves the queue; a failed delete keeps playing it
-                    if (status) skipToNext(context, tag);
+                    if (status) notifyService(context, PlaybackService.ACTION_SKIP_TO_NEXT, tag);
                     int progress = (int) Math.ceil(count.incrementAndGet() * rate);
 
                     if (status) {
@@ -128,7 +128,7 @@ public class FileOperationTask {
                 try {
                     callback.onProgress(tag, (int)(count.get() * rate), "Moving");
                     boolean status = fileRepos.importAudioFile(tag);
-                    if (status) skipToNext(context, tag);
+                    if (status) notifyService(context, PlaybackService.ACTION_TRACK_MOVED, tag);
                     int progress = (int) Math.ceil(count.incrementAndGet() * rate);
 
                     if (status) {
@@ -146,12 +146,10 @@ public class FileOperationTask {
         }
     }
 
-    private static void skipToNext(Context context, Track tag) {
-        // Create an Intent for the service
+    /** Tells the playback service that a track's file was deleted (ACTION_SKIP_TO_NEXT) or moved. */
+    private static void notifyService(Context context, String action, Track tag) {
         Intent intent = new Intent(context, MusicMateServiceImpl.class);
-
-        // Set the action and put the data as an extra
-        intent.setAction(PlaybackService.ACTION_SKIP_TO_NEXT);
+        intent.setAction(action);
         intent.putExtra(PlaybackService.EXTRA_MUSIC_ID, tag.getId());
 
         // Start the service

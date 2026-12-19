@@ -12,6 +12,8 @@ public interface PlaybackService {
    // String ACTION_PLAY = "apincer.android.mmate.playback.ACTION_PLAY";
     String ACTION_SKIP_TO_NEXT = "apincer.android.mmate.playback.ACTION_SKIP_TO_NEXT";
     String ACTION_PLAY_NEXT = "apincer.android.mmate.playback.ACTION_PLAY_NEXT";
+    /** A track's file moved; EXTRA_MUSIC_ID names it, and the service reads the new path from the library. */
+    String ACTION_TRACK_MOVED = "apincer.android.mmate.playback.ACTION_TRACK_MOVED";
    // String ACTION_SET_DLNA_PLAYER = "apincer.android.mmate.playback.ACTION_SET_DLNA_PLAYER";
     String EXTRA_MUSIC_ID = "EXTRA_MUSIC_ID";
 

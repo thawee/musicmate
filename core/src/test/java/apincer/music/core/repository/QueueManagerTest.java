@@ -116,6 +116,26 @@ public class QueueManagerTest {
     }
 
     @Test
+    public void replaceTrack_movedSongKeepsItsPlaceAndThePlayingPosition() throws Exception {
+        queueManager.savePlayingQueue(java.util.Arrays.asList(playable(1), playable(2), playable(3)));
+        queueManager.setCurrentTrack(queueManager.getSongs().get(1));
+        AudioTag moved = new AudioTag();
+        moved.setId(2);
+        moved.setUniqueKey("song-2");
+        moved.setPath(temporaryFolder.newFile("organized-2.flac").getPath());
+
+        assertTrue(queueManager.replaceTrack(moved));
+
+        assertEquals(3, queueManager.getQueueSize());
+        assertEquals(1, queueManager.getCurrentIndex());
+        assertEquals(moved.getPath(), queueManager.getCurrentTrack().getPath());
+        assertEquals(java.util.Arrays.asList(1L, 2L, 3L),
+                queueManager.getSongs().stream().map(Track::getId).collect(java.util.stream.Collectors.toList()));
+        assertFalse(queueManager.replaceTrack(playable(9)));
+        assertEquals(3, queueManager.getQueueSize());
+    }
+
+    @Test
     public void peekFirstPlayableTrack_skipsMissingFileOnSmartSource() throws Exception {
         AudioTag missing = new AudioTag();
         missing.setId(1);

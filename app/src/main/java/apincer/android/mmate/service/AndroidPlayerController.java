@@ -416,6 +416,24 @@ public class AndroidPlayerController {
         return buildMediaItem(track);
     }
 
+    /** Points the playing item at a moved file, at the same position, so a later seek or retry reads the new path. */
+    public void repointPlaying(Track track) {
+        if (track == null || track.getPath() == null || !ExternalAndroidPlayer.LOCAL_TARGET_ID.equals(playbackTargetId)) return;
+        runOnMainThread(() -> {
+            if (internalExoPlayer == null) return;
+            MediaItem item = internalExoPlayer.getCurrentMediaItem();
+            if (item == null || !String.valueOf(track.getId()).equals(item.mediaId)) return;
+            try {
+                // This drops a preloaded follower. The service hands it over again through setNextTrack, which
+                // sets nextTrack before its own player edit, so clearing nextTrack here would undo that.
+                internalExoPlayer.setMediaItem(buildMediaItem(track), internalExoPlayer.getCurrentPosition());
+                internalExoPlayer.prepare();
+            } catch (Exception e) {
+                Log.w(TAG, "Failed to point the playing item at the moved file", e);
+            }
+        });
+    }
+
     public void play(Track song) {
         if (song == null || song.getPath() == null) return;
         this.nextTrack = null;

@@ -1257,3 +1257,7 @@ Findings and evidence are in the scratchpad report `engagement-musicmate-2026-12
 - [x] A refused play (another controller in charge) shows one message that says what to do, and the tag editor no longer claims "Playing".
 - [x] A failed queue Undo and the picker's other-music-apps list stop failing silently (queue chips were already disabled during a refresh, so no change there). Was: Queue chips during a refresh, a failed queue Undo, and the picker's other-music-apps list stop failing silently.
 - [x] Build both flavors, run unit tests and the service probes, and check the messages on the emulator.
+
+## Moved songs stay in the queue (2026-12-19, user decision)
+- [x] A successful move sends a track-moved notice instead of the delete notice. The service swaps in the moved track (new path) in the queue, keeps the playing song playing, and re-hands a gapless follower that pointed at the old file.
+- [x] Unit test for QueueManager.replaceTrack, then TrackMovedProbe on the emulator: it renames a temporary WAV while it plays (not a real Organize), seeks past the buffer, and checks the handed next song and a moved next song.

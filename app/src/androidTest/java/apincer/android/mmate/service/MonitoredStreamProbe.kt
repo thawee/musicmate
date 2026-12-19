@@ -27,7 +27,7 @@ import java.util.concurrent.TimeUnit
 
 /**
  * A stream that another DLNA controller drives: the notification offers no transport buttons, and deleting
- * or moving the streamed track must not start the queue's next track on the phone.
+ * the streamed track must not start the queue's next track on the phone.
  * Run with -e monitoredStreamProbe true.
  */
 @RunWith(AndroidJUnit4::class)
@@ -95,7 +95,7 @@ class MonitoredStreamProbe {
             assertEquals("play must not take over a monitored stream", tracks[0].id, service.nowPlayingSong?.id)
             assertEquals(active.targetId, service.currentPlayerFlow.value.orElse(null)?.targetId)
 
-            // What a delete or move of the streamed file sends (FileOperationTask.skipToNext)
+            // What a delete of the streamed file sends (FileOperationTask.notifyService with ACTION_SKIP_TO_NEXT)
             instrumentation.runOnMainSync { service.onTrackDeleted(tracks[0].id) }
             instrumentation.waitForIdleSync()
             SystemClock.sleep(1500)

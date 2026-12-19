@@ -705,6 +705,10 @@ public class MusicMateServiceImpl extends MediaLibraryService implements Playbac
                         }
                     }
                     break;
+                case ACTION_TRACK_MOVED:
+                    long movedId = intent.getLongExtra(EXTRA_MUSIC_ID, -1);
+                    if (movedId != -1) onTrackMoved(movedId);
+                    break;
                 case ACTION_SKIP_TO_NEXT:
                 case ACTION_SKIP_NEXT:
                 case ACTION_PLAY_NEXT:
@@ -2292,6 +2296,38 @@ public class MusicMateServiceImpl extends MediaLibraryService implements Playbac
                 stopPlaying();
             }
         }
+    }
+
+    /**
+     * A moved song stays in the queue and keeps playing. The new path comes from the library, never
+     * from the caller, so another app cannot point the queue at a file of its choosing.
+     */
+    public void onTrackMoved(long trackId) {
+        // The library lookup must not run on the main thread, where the intent arrives
+        scheduler.execute(() -> {
+            Track moved = tagRepos != null ? tagRepos.findById(trackId) : null;
+            if (moved == null || moved.getPath() == null) return;
+            if (queueManager != null) queueManager.replaceTrack(moved);
+            Track current = getNowPlayingSong();
+            boolean playing = current != null && current.getId() == trackId;
+            if (playing && !moved.getPath().equals(current.getPath())) {
+                // Tracks compare by their library key, which a move keeps, so the state flow would ignore a new instance
+                current.copy(moved);
+                if (isLocalTarget()) {
+                    // Re-pointing drops a follower that was already handed over; one not handed yet follows the usual timing
+                    boolean handedFollower = lastPreloadedTrackId != -1;
+                    androidPlayer.repointPlaying(moved);
+                    if (handedFollower) {
+                        lastPreloadedTrackId = -1;
+                        preloadNextTrackSafe();
+                    }
+                }
+            } else if (lastPreloadedTrackId == trackId && isLocalTarget()) {
+                // The phone's preloaded follower still names the old file (a renderer fetches by id, so it is unaffected)
+                lastPreloadedTrackId = -1;
+                preloadNextTrackSafe();
+            }
+        });
     }
 
     @Override

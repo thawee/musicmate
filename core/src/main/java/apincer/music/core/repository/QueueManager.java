@@ -1178,6 +1178,17 @@ public class QueueManager {
         notifyQueueChanged();
     }
 
+    /** Swaps in the library's copy of a queued track, such as one whose file moved, keeping its place. */
+    public synchronized boolean replaceTrack(Track updated) {
+        if (updated == null) return false;
+        Integer idx = indexMap.get(updated.getId());
+        if (idx == null || idx < 0 || idx >= queueList.size()) return false;
+        queueList.set(idx, updated);
+        dbHelper.savePlayingQueue(queueList);
+        notifyQueueChanged();
+        return true;
+    }
+
     public synchronized void removeTrack(int position) {
         if (position < 0 || position >= queueList.size()) return;
         Track removed = queueList.get(position);
