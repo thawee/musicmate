@@ -11,6 +11,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Lazy FLAC allocation:** Deferred audio workspace creation remains excluded from 3.23.0 because prior phone latency/memory results were mixed. Source snapshots and measurements are preserved in PERFORMANCE.md section 14.
 - **Request parser/copy experiment:** The combined framing-validation and copy-reduction change remains excluded from 3.23.0 after higher phone seek maxima. The existing release parser is retained; see PERFORMANCE.md section 13.
 
+## [3.40.4] - 2026-12-19
+
+### Fixed
+- **Moved songs stay in the queue:** Organize or Move used to treat a moved song like a deleted one: it left the queue, and a song playing on the phone skipped to the next. A moved song now stays in the queue with its new path and keeps playing. The phone player switches to the new file at the same position, which can cause a short pause. The next song plays from its new file, and a gapless next song that was already lined up is handed over again.
+
 ## [3.40.3] - 2026-12-19
 
 ### Fixed
