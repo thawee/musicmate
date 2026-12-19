@@ -76,6 +76,11 @@ public interface PlaybackService {
 
     PlaybackTarget getPlayer();
 
+    /** The player that another controller drives while MusicMate only follows its stream, or null when this phone's play commands reach the player. */
+    default PlaybackTarget getFollowedStream() {
+        return null;
+    }
+
     apincer.music.core.repository.QueueManager getQueueManager();
 
     void onMediaTrackChanged(Track tag);

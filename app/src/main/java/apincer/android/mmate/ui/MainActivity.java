@@ -1003,6 +1003,7 @@ public class MainActivity extends AppCompatActivity implements apincer.android.m
     }
 
     public void onDockPlayPauseClicked() {
+        if (explainFollowedStream()) return;
         if (playbackService != null) {
             if (lastPlaybackState != null && lastPlaybackState.currentState == PlaybackState.State.PLAYING) {
                 playbackService.pausePlayer();
@@ -1038,6 +1039,7 @@ public class MainActivity extends AppCompatActivity implements apincer.android.m
     }
 
     public void onDockNextClicked() {
+        if (explainFollowedStream()) return;
         if (playbackService != null) {
             if (playbackService.getNowPlayingSong() == null) {
                 onDockPlayPauseClicked();
@@ -1059,6 +1061,7 @@ public class MainActivity extends AppCompatActivity implements apincer.android.m
     }
 
     public void onAudioHubNext() {
+        if (explainFollowedStream()) return;
         if (playbackService != null) {
             if (playbackService.getNowPlayingSong() == null) {
                 onDockPlayPauseClicked();
@@ -1069,6 +1072,7 @@ public class MainActivity extends AppCompatActivity implements apincer.android.m
     }
 
     public void onAudioHubPrevious() {
+        if (explainFollowedStream()) return;
         if (playbackService != null) playbackService.skipToPrevious();
     }
 
@@ -1090,6 +1094,16 @@ public class MainActivity extends AppCompatActivity implements apincer.android.m
             playbackService.setRepeatMode(modeStr);
             apincer.android.mmate.ui.compose.MainScaffoldState.get().getNowPlayingState().getRepeatMode().setValue(nextMode);
         }
+    }
+
+    /** True, after saying so, while another controller is in charge and this phone's play commands are ignored. */
+    private boolean explainFollowedStream() {
+        apincer.music.core.playback.spi.PlaybackTarget followed = playbackService != null ? playbackService.getFollowedStream() : null;
+        if (followed == null) return false;
+        MainScaffoldState.get().getPlaybackMessage().setValue(new apincer.android.mmate.ui.compose.PlaybackMessage(
+                getString(R.string.followed_stream_in_control, followed.getDisplayName()),
+                getString(R.string.action_choose_player), this::onSelectPlaybackTargetClicked));
+        return true;
     }
 
     private boolean explainSmartQueueOrder() {
@@ -1214,6 +1228,7 @@ public class MainActivity extends AppCompatActivity implements apincer.android.m
     }
 
     public void onAudioHubQueueTrackClicked(Track track) {
+        if (explainFollowedStream()) return;
         if (playbackService != null && track != null) {
             playbackService.playSong(track);
         }
@@ -1426,6 +1441,7 @@ public class MainActivity extends AppCompatActivity implements apincer.android.m
 
     @Override
     public void onPlayResults() {
+        if (explainFollowedStream()) return;
         withPlaybackService(service -> viewModel.playCurrentResults(null, service));
     }
 
@@ -1704,6 +1720,7 @@ public class MainActivity extends AppCompatActivity implements apincer.android.m
     public void handleTrackMenuAction(Track track, int actionId) {
         List<Track> singleTrackList = Collections.singletonList(track);
         if (actionId == R.id.action_play_now) {
+            if (explainFollowedStream()) return;
             viewModel.playCurrentResults(track, playbackService);
         } else if (actionId == R.id.action_play_next) {
             if (isPlaybackServiceBound && playbackService != null) {
@@ -1850,21 +1867,7 @@ public class MainActivity extends AppCompatActivity implements apincer.android.m
                             apincer.android.mmate.ui.compose.PlayerCategory.THIS_DEVICE
                     ));
                 } else if (AudioOutputHelper.isExternalAppTarget(target)) {
-                    // 2. External Music App Target
-                    String title = target.getDisplayName();
-                    String subtitle = "External Music App";
-                    int iconRes = R.drawable.rounded_music_note_24;
-
-                    appItems.add(new apincer.android.mmate.ui.compose.PlayerTargetItem(
-                            target,
-                            title,
-                            subtitle,
-                            iconRes,
-                            isSelected,
-                            false,
-                            target.getTargetId(), // Package name for real app icon
-                            apincer.android.mmate.ui.compose.PlayerCategory.MUSIC_APP
-                    ));
+                    // Since 3.36.0 MusicMate cannot play through another app, so picking one would do nothing
                 } else {
                     // 3. Network Streamer (DLNA / UPnP)
                     String title = target.getDisplayName();
@@ -2071,7 +2074,7 @@ public class MainActivity extends AppCompatActivity implements apincer.android.m
                         .setTitle("Problem")
                         .setMessage(getString(R.string.alert_invalid_media_file, tag==null?" - ":tag.getPath()))
                         .setPositiveButton("GOT IT", (dialogInterface, i) -> {
-                            if(isPlaybackServiceBound) {
+                            if(isPlaybackServiceBound && !explainFollowedStream()) {
                                 playbackService.playSong(tag);
                             }
                             viewModel.deleteMediaTag(tag);
@@ -2557,7 +2560,7 @@ public class MainActivity extends AppCompatActivity implements apincer.android.m
     }
 
     public void onTrackQuickPlayClicked(apincer.music.core.model.Track tag) {
-        if (tag == null) return;
+        if (tag == null || explainFollowedStream()) return;
         withPlaybackService(service -> viewModel.playCurrentResults(tag, service));
     }
 
@@ -2601,6 +2604,7 @@ public class MainActivity extends AppCompatActivity implements apincer.android.m
     }
 
     public void onFolderPlayClicked(apincer.music.core.model.Track tag) {
+        if (explainFollowedStream()) return;
         withPlaybackService(service -> viewModel.playCollection(tag, service, false)); // reports its outcome via playbackNotice/Error
     }
 

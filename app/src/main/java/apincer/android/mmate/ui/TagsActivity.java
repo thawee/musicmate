@@ -1128,7 +1128,7 @@ public class TagsActivity extends AppCompatActivity {
         if (track == null && !getEditItems().isEmpty()) {
             track = getEditItems().get(0);
         }
-        if (track == null) return;
+        if (track == null || explainFollowedStream()) return;
 
         if (playbackService != null) {
             playbackService.playSong(track);
@@ -1139,6 +1139,14 @@ public class TagsActivity extends AppCompatActivity {
     }
 
     /** "Playing: title" with an action that opens Now Playing; the toast it replaces left no way there. */
+    /** True, after saying so, while another controller is in charge and Play would be ignored. */
+    private boolean explainFollowedStream() {
+        apincer.music.core.playback.spi.PlaybackTarget followed = playbackService != null ? playbackService.getFollowedStream() : null;
+        if (followed == null) return false;
+        showPlayingSnackbar(getString(R.string.followed_stream_in_control, followed.getDisplayName()));
+        return true;
+    }
+
     private void showPlayingSnackbar(String message) {
         View anchor = findViewById(R.id.main_content);
         if (anchor == null) anchor = findViewById(android.R.id.content);
@@ -1216,7 +1224,7 @@ public class TagsActivity extends AppCompatActivity {
     }
 
     private void doPlayTrack(Track track) {
-        if (track == null) return;
+        if (track == null || explainFollowedStream()) return;
         if (playbackService != null) {
             playbackService.playSong(track);
             showPlayingSnackbar(getString(R.string.snackbar_playing, track.getTitle()));
@@ -1226,7 +1234,7 @@ public class TagsActivity extends AppCompatActivity {
     }
 
     private void doPlayAllTracks(List<Track> tracks) {
-        if (tracks == null || tracks.isEmpty()) return;
+        if (tracks == null || tracks.isEmpty() || explainFollowedStream()) return;
         if (playbackService != null) {
             playbackService.playSong(tracks.get(0));
             if (playbackService.getQueueManager() != null && tracks.size() > 1) {

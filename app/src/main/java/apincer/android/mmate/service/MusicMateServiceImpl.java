@@ -423,7 +423,8 @@ public class MusicMateServiceImpl extends MediaLibraryService implements Playbac
                                 PlaybackTarget cur = currentPlayerFlow.getValue().get();
                                 if (cur.isStreaming() && "Scanning for players…".equals(cur.getDisplayName())) {
                                     Log.i(TAG, "DLNA target discovery timed out (8s) → falling back to local playback target");
-                                    switchPlayer(localTarget, true);
+                                    // A renderer that is off for one start stays the listener's choice for the next
+                                    switchPlayerKeepingChoice(localTarget);
                                 }
                             }
                         });
@@ -658,11 +659,12 @@ public class MusicMateServiceImpl extends MediaLibraryService implements Playbac
             registerReceiver(becomingNoisyReceiver, audioNoisyFilter);
         }
 
-        Optional<PlaybackTarget> bestChoice = autoSelectBestPlayer();
+        // refreshLocalOutput restored the listener's player (or a placeholder that waits for it); choosing again would replace it
+        Optional<PlaybackTarget> bestChoice = currentPlayerFlow.getValue().isPresent() ? Optional.empty() : autoSelectBestPlayer();
         if (bestChoice.isPresent()) {
             // We found a player, now switch to it
             PlaybackTarget selectedPlayer = bestChoice.get();
-            switchPlayer(selectedPlayer, true);
+            switchPlayerKeepingChoice(selectedPlayer);
         } else {
             // No players are available, maybe switch to local playback or show a message
             Log.w(TAG, "No players available to auto-select.");
@@ -1954,6 +1956,19 @@ public class MusicMateServiceImpl extends MediaLibraryService implements Playbac
         double seconds = track != null && track.getAudioDuration() > 0 ? track.getAudioDuration() : 0;
         passiveStreamBusyUntil = android.os.SystemClock.elapsedRealtime() + Math.max(60_000L, (long) (seconds * 1000) + 15_000L);
         onAccessMediaTrack(track);
+    }
+
+    /** An automatic switch drives the target now but keeps the listener's saved choice, so the next start looks for it again. */
+    private void switchPlayerKeepingChoice(PlaybackTarget target) {
+        String chosen = apincer.music.core.Settings.getLastPlayerTargetId(getApplicationContext());
+        switchPlayer(target, true);
+        apincer.music.core.Settings.setLastPlayerTargetId(getApplicationContext(), chosen);
+    }
+
+    @Override
+    public PlaybackTarget getFollowedStream() {
+        PlaybackTarget player = getActivePlayer();
+        return isMonitoredStream(player) ? player : null;
     }
 
     /** A streaming target MusicMate only follows: transport commands cannot reach it. */

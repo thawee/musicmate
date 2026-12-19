@@ -135,7 +135,7 @@
     <string name="sync_to_hiby_label">Sync</string>
     <string name="sample_dr">DR14</string>
     <string name="preferences_sub_streaming">Streaming</string>
-    <string name="title_removing_music_files">Remove tracks from Library</string>
+    <string name="title_removing_music_files">Delete from storage</string>
 
     <string name="this_device">this device</string>
     <string name="play">Play</string>
@@ -258,6 +258,9 @@
     <string name="label_audio_quality">Sound Quality</string>
     <string name="label_file_quality">File Quality</string>
     <string name="cancel">Cancel</string>
+    <string name="followed_stream_in_control">%1$s is in control. Pick this phone to play here.</string>
+    <string name="action_choose_player">Choose player</string>
+    <string name="queue_undo_failed">Couldn\'t put the song back. Add it to the queue again.</string>
     <string name="playlist_add_title">Add to Playlist</string>
     <string name="playlist_add_menu">Add to Playlist…</string>
     <string name="playlist_new">New playlist…</string>
@@ -335,10 +338,10 @@
     <string name="label_rating_indicator">Rating</string>
     <string name="editor_label_pathName">Path</string>
     <string name="analyze_music">Mastering Analysis</string>
-    <string name="move_to_trash">Remove Song</string>
+    <string name="move_to_trash">Delete</string>
     <string name="move_to_music">Move Song</string>
-    <string name="remove_track_confirm_single">Remove this track from your Library?</string>
-    <string name="remove_track_confirm_multiple">Remove these tracks from your Library?</string>
+    <string name="remove_track_confirm_single">Delete this song\'s file from storage?</string>
+    <string name="remove_track_confirm_multiple">Delete these songs\' files from storage?</string>
     <string name="analyst">Analyst</string>
     <string name="notification_server_running">Server is active on your WiFi network</string>
     <string name="notification_server_not_running">Required WiFi or Hotspot network</string>

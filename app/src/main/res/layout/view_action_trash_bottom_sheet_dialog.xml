@@ -50,7 +50,7 @@
                 android:id="@+id/bottom_sheet_title"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Remove track from Library?"
+                android:text="@string/remove_track_confirm_single"
                 android:textColor="@color/white"
                 android:textSize="16sp"
                 android:textStyle="bold"

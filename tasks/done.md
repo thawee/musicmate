@@ -1250,3 +1250,10 @@ Findings and evidence are in the scratchpad report `engagement-musicmate-2026-12
 - [x] Rewrite README.md in simple English and correct it: no Google Play listing yet, no other-app handoff from the picker, sound mode names, no audio-path view, newer features (leveling, mood queues, headphone EQ, car start).
 - [x] Correct the About page copy: capability cards (no lyrics, no RAM stream cache, no USB DAC volume), quality tiers matched to TagUtils (Hi-Res 24-bit 96 kHz and up to 384 kHz, scanned formats only, MQA detected not decoded), and the Rate on Google Play button only in the play flavor.
 - [x] Build both flavors, run unit tests, and look at the About page on the emulator.
+
+## UX fixes 1 to 4 from the 2026-12-19 review
+- [x] Tag editor Remove sheet says it deletes the file from storage, matching what it does and the library's Delete.
+- [x] The 8 s DLNA startup fallback to the phone keeps the saved renderer as the last player, so the next start tries it again.
+- [x] A refused play (another controller in charge) shows one message that says what to do, and the tag editor no longer claims "Playing".
+- [x] A failed queue Undo and the picker's other-music-apps list stop failing silently (queue chips were already disabled during a refresh, so no change there). Was: Queue chips during a refresh, a failed queue Undo, and the picker's other-music-apps list stop failing silently.
+- [x] Build both flavors, run unit tests and the service probes, and check the messages on the emulator.

@@ -401,7 +401,10 @@ fun QueuePage(
                     m.songs.toList()
                 }
                 val at = songs.indexOfFirst { it.id == track.id }
-                if (at == -1) return@launch
+                if (at == -1) {
+                    snackbarHostState.showSnackbar(context.getString(R.string.queue_undo_failed))
+                    return@launch
+                }
                 val target = index.coerceAtMost(songs.size - 1)
                 state.updateTracks(songs)
                 state.moveTrack(at, target)
@@ -410,6 +413,7 @@ fun QueuePage(
                 throw e
             } catch (e: Exception) {
                 Log.w(TAG, "Couldn't restore a removed track", e)
+                snackbarHostState.showSnackbar(context.getString(R.string.queue_undo_failed))
             }
         }
     }
