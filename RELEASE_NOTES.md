@@ -1,13 +1,15 @@
-# MusicMate 3.40.1
+# MusicMate 3.40.2
 
-**The phone stays quiet while another DLNA controller is in charge.** When an app such as BubbleUPnP, or a streamer's own app, plays music from MusicMate's server, MusicMate only follows along. Before this fix, tapping a song in the queue, Play All, a Play button in the web UI, or deleting or moving the song being streamed could start that song on the phone, and then Pause, Next and Stop did nothing. Now these are ignored while the other controller is in charge. To play on the phone instead, tap the output name in Now Playing and pick the phone.
+**The About page tells the truth about MusicMate.** The feature cards now describe what MusicMate does: a DLNA server that sends your files with no conversion, a tag editor for MP3, FLAC, M4A, WAV, AIFF and DSF files, and dynamic range, DLNA volume and sleep timer tools. Claims about lyrics, a RAM stream cache and USB DAC volume are gone, because MusicMate does not have them.
 
-**Controls match what works.** For a stream another controller drives, the notification shows the song without Previous, Play/Pause and Next, and Now Playing disables play, skip and seek. Shuffle, repeat and the sleep timer stay available.
+**The quality tiers match the labels on your songs.** Hi-Res is 24-bit at 96 kHz or higher, up to 384 kHz. The old text said up to 192 kHz at 4608 kbps, which is the bitrate of 96 kHz. Each tier lists only formats that MusicMate scans, and the MQA tier says that MusicMate finds MQA files but does not decode them.
 
-**A failed delete or move keeps the song.** If deleting or moving a song fails, it now stays in the queue and keeps playing instead of being skipped.
+**No Rate on Google Play button in this build.** MusicMate is not on Google Play yet, so the button only opened a missing page. It stays in the Google Play build.
 
-**Tested on an Android 16 emulator.** A stream fetched from the Mac with a renderer user agent showed the notification with no buttons, where 3.40.0 showed three. A new instrumented probe covers a queue tap and a delete while a stream is followed, and switching back to the phone; it fails on 3.40.0 and passes now.
+**A clearer README.** The project page is rewritten in simple English, corrected, and now covers mood queues, volume leveling, headphone EQ and the car settings.
 
-**Validation.** 513 app unit tests passed in each flavor, plus 6 instrumented tests on the emulator.
+**Tested on an Android 16 emulator.** The About page showed the new cards and tier text, and the GitHub build had no Google Play button.
 
-Version code: 173. See [CHANGELOG.md](https://github.com/thawee/musicmate/blob/v3.40.1/CHANGELOG.md) for details.
+**Validation.** 513 app unit tests passed, and both flavors built.
+
+Version code: 174. See [CHANGELOG.md](https://github.com/thawee/musicmate/blob/v3.40.2/CHANGELOG.md) for details.

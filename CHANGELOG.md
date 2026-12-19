@@ -11,6 +11,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Lazy FLAC allocation:** Deferred audio workspace creation remains excluded from 3.23.0 because prior phone latency/memory results were mixed. Source snapshots and measurements are preserved in PERFORMANCE.md section 14.
 - **Request parser/copy experiment:** The combined framing-validation and copy-reduction change remains excluded from 3.23.0 after higher phone seek maxima. The existing release parser is retained; see PERFORMANCE.md section 13.
 
+## [3.40.2] - 2026-12-19
+
+### Fixed
+- **About page facts:** The feature cards no longer claim lyrics editing, a RAM stream cache or USB DAC volume sync, which MusicMate does not have. The quality tiers match how MusicMate labels files: Hi-Res is 24-bit at 96 kHz or higher, up to 384 kHz (the old text said up to 192 kHz at 4608 kbps, the bitrate of 96 kHz). Each tier lists only formats that MusicMate scans, and the MQA tier says that MusicMate finds MQA but does not decode it.
+- **Rate on Google Play:** The button shows only in the Google Play build. In the GitHub build it opened a store listing that does not exist yet.
+
+### Changed
+- **README:** Rewritten in simple English and corrected. MusicMate is not on Google Play yet, the player picker does not hand music to other apps, the sound modes are Neutral, Bass, Vocal, Lively, Warm, Night and Custom, and there is no audio path view. It now describes mood queues, volume leveling, headphone EQ, the car settings, Delete, and what happens while another control app is in charge.
+
 ## [3.40.1] - 2026-12-19
 
 ### Fixed
