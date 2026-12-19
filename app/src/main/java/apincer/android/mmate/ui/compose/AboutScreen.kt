@@ -266,18 +266,18 @@ fun AboutScreen(
 
                     FeatureItem(
                         iconRes = R.drawable.rounded_music_cast_24,
-                        title = "UPnP / DLNA Lossless Media Server",
-                        desc = "Stream 24-bit/192kHz & DSD bit-perfect across your home network with zero-latency RAM stream pre-caching."
+                        title = "DLNA Media Server",
+                        desc = "Players on your network play your files as they are, with no conversion, including 24-bit / 192 kHz and DSD."
                     )
                     FeatureItem(
                         iconRes = R.drawable.rounded_style_24,
-                        title = "Studio Tag Master & Artwork",
-                        desc = "Full ID3v2.4, Vorbis, and DSF metadata curation with embedded lossless album art and lyrics."
+                        title = "Tag Editor & Cover Art",
+                        desc = "Edit the tags of MP3, FLAC, M4A, WAV, AIFF and DSF files, and put cover art into the file."
                     )
                     FeatureItem(
                         iconRes = R.drawable.rounded_equalizer_24,
-                        title = "Pure Acoustic Fidelity Engine",
-                        desc = "Direct DAC & DMR hardware volume sync, dynamic range metering, and gradual fade sleep timer."
+                        title = "Quality & Playback Tools",
+                        desc = "Measure the dynamic range of each file, control the volume of a DLNA player, and stop music with a sleep timer."
                     )
                 }
             }
@@ -431,7 +431,10 @@ fun AboutScreen(
                         letterSpacing = 1.sp
                     )
 
-                    OutlinedButton(
+                    val proStore = remember { apincer.android.mmate.pro.Pro.store(ctx) }
+                    val proUnlocked by proStore.isPro.collectAsState()
+                    // Only the Google Play build has a store listing to rate
+                    if (proStore.sellsPro) OutlinedButton(
                         onClick = {
                             val intent = android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://play.google.com/store/apps/details?id=apincer.android.mmate"))
                             try { ctx.startActivity(intent) } catch (e: Exception) {}
@@ -469,8 +472,6 @@ fun AboutScreen(
                         Text(stringResource(R.string.about_github_source), fontSize = 13.sp, fontWeight = FontWeight.Medium)
                     }
 
-                    val proStore = remember { apincer.android.mmate.pro.Pro.store(ctx) }
-                    val proUnlocked by proStore.isPro.collectAsState()
                     if (proUnlocked || !proStore.sellsPro) {
                         Text(
                             text = stringResource(if (proStore.sellsPro) R.string.pro_active else R.string.pro_included),
@@ -594,43 +595,43 @@ private data class TierInfo(
 private fun getTierDetails(key: String): TierInfo {
     return when (key) {
         Constants.LEGEND_HIRES -> TierInfo(
-            title = "Hi-Res Studio Master (24-bit / 96kHz+)",
-            description = "Uncompressed or losslessly compressed audio above standard 16-bit / 44.1 kHz resolution.",
-            formats = "FLAC, ALAC, WAV, AIFF",
-            resolution = "24-bit / 96.0 kHz up to 192.0 kHz (4608 kbps)",
+            title = "Hi-Res (24-bit / 96 kHz and up)",
+            description = "Lossless audio at 24-bit and 96 kHz or higher, the Japan Audio Society rule for Hi-Res.",
+            formats = "FLAC, ALAC (M4A), WAV, AIFF",
+            resolution = "24-bit / 96 kHz to 384 kHz",
             accentColor = Color(0xFFFFD700)
         )
         Constants.LEGEND_DSD -> TierInfo(
-            title = "Direct Stream Digital (DSD / SACD)",
-            description = "1-bit Sigma-Delta modulation offering extreme time-domain precision and ultra-wide frequency response.",
-            formats = "DSF, DFF, ISO, DSDRAW",
-            resolution = "1-bit / 2.8224 MHz (DSD64) up to 22.5792 MHz (DSD512)",
+            title = "DSD (Direct Stream Digital)",
+            description = "1-bit audio at a very high sample rate, the format of SACD.",
+            formats = "DSF",
+            resolution = "1-bit / 2.8224 MHz (DSD64) to 22.5792 MHz (DSD512)",
             accentColor = Color(0xFF00E5FF)
         )
         Constants.LEGEND_STUDIO -> TierInfo(
-            title = "24-Bit Lossless (24-bit / 44.1 - 88.2 kHz)",
-            description = "24-bit depth delivering 144 dB of dynamic range, capturing full studio recording headroom.",
-            formats = "FLAC, ALAC, WAV",
+            title = "24-bit Lossless (below 96 kHz)",
+            description = "Lossless audio at 24-bit and a sample rate below 96 kHz. 24-bit has more headroom than a CD.",
+            formats = "FLAC, ALAC (M4A), WAV, AIFF",
             resolution = "24-bit / 44.1 kHz to 88.2 kHz",
             accentColor = Color(0xFFFFC107)
         )
         Constants.LEGEND_CD -> TierInfo(
-            title = "16-bit Lossless (44.1–48 kHz)",
-            description = "Audio stored without lossy compression, preserving the decoded samples.",
-            formats = "FLAC, ALAC, APE, WAV",
-            resolution = "16-bit / 44.1 kHz Lossless (1411 kbps)",
+            title = "16-bit Lossless (CD quality)",
+            description = "Lossless audio at 16-bit, the bit depth of a CD. No audio detail is removed.",
+            formats = "FLAC, ALAC (M4A), WAV, AIFF",
+            resolution = "16-bit, usually 44.1 kHz (1411 kbps) or 48 kHz",
             accentColor = Color(0xFF64B5F6)
         )
         Constants.LEGEND_MQA -> TierInfo(
-            title = "Master Quality Authenticated (MQA)",
-            description = "Hierarchical time-domain origami audio encapsulation with hardware unfolding support.",
-            formats = "MQA-FLAC, MQA-Studio",
-            resolution = "24-bit / 48 kHz (Origami Folded to 192/384 kHz)",
+            title = "MQA (Master Quality Authenticated)",
+            description = "MusicMate finds MQA from the file's tags or audio. It does not decode MQA, so an MQA decoder or DAC must unfold it.",
+            formats = "FLAC (MQA and MQA Studio)",
+            resolution = "Usually 24-bit / 44.1 kHz or 48 kHz",
             accentColor = Color(0xFFE040FB)
         )
         else -> TierInfo(
             title = "Lossy Audio",
-            description = "Perceptually encoded audio saving storage while maintaining everyday listening quality.",
+            description = "Smaller files that remove some audio detail to save space. Good for everyday listening.",
             formats = "MP3, AAC (M4A)",
             resolution = "128 kbps to 320 kbps CBR/VBR",
             accentColor = Color(0xFF9E9E9E)

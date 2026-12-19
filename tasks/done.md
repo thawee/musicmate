@@ -1245,3 +1245,8 @@ Findings and evidence are in the scratchpad report `engagement-musicmate-2026-12
 - [x] Disable Now Playing play, skip and seek while a monitored stream is active (no hint text; the output badge already names the controller's player).
 - [x] Send the track-removed notice from `FileOperationTask` only after a delete or move succeeds.
 - [x] Extend `MonitoredStreamDeleteProbe` with a queue-tap case; run unit tests, the three service probes, and both flavor builds.
+
+## README and About page accuracy (2026-12-19)
+- [x] Rewrite README.md in simple English and correct it: no Google Play listing yet, no other-app handoff from the picker, sound mode names, no audio-path view, newer features (leveling, mood queues, headphone EQ, car start).
+- [x] Correct the About page copy: capability cards (no lyrics, no RAM stream cache, no USB DAC volume), quality tiers matched to TagUtils (Hi-Res 24-bit 96 kHz and up to 384 kHz, scanned formats only, MQA detected not decoded), and the Rate on Google Play button only in the play flavor.
+- [x] Build both flavors, run unit tests, and look at the About page on the emulator.
