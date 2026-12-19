@@ -11,6 +11,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Lazy FLAC allocation:** Deferred audio workspace creation remains excluded from 3.23.0 because prior phone latency/memory results were mixed. Source snapshots and measurements are preserved in PERFORMANCE.md section 14.
 - **Request parser/copy experiment:** The combined framing-validation and copy-reduction change remains excluded from 3.23.0 after higher phone seek maxima. The existing release parser is retained; see PERFORMANCE.md section 13.
 
+## [3.40.6] - 2026-12-19
+
+### Changed
+- **Now Playing shortcuts are visible:** An audio-wave button in the cover's corner flips it to the audio details, the same as a tap on the cover. A double-tap on the cover still plays or pauses, and now shows a fading play or pause icon with a light vibration. Screen readers get a "Play or pause" action on the cover.
+- **Show the playing song in the list:** A button next to Song details does what a tap on the title or a long press on the mini player does. The mini player has no menu, so the visible button went on Now Playing.
+- **Messages:** 55 short messages moved from the code into the app's text resources, with real singular and plural forms ("Saved 1 song", "Saved 3 songs") instead of "item(s)". Error messages say what failed. The emoji in the full clean message is gone.
+
+### Fixed
+- **Smart playlist Close button:** It now has the standard 48 dp touch area, and the icon keeps its size.
+- **Microphone calibration:** Loading a microphone calibration before choosing a microphone says "Choose a microphone first." instead of reporting a file problem.
+
 ## [3.40.5] - 2026-12-19
 
 ### Fixed
