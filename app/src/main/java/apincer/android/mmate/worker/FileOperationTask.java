@@ -90,12 +90,15 @@ public class FileOperationTask {
         final AtomicInteger done = new AtomicInteger(0);
         final double rate = MAX_PROGRESS / selections.size();
 
-        for (Track tag : selections) {
-            MusicMateExecutors.executeParallel(() -> {
+        // One at a time: entries that share a file must see each other's removal, or none deletes the file.
+        // The queue hears about all deletions at once, so it never starts a song that is about to go.
+        MusicMateExecutors.executeParallel(() -> {
+            List<Long> deleted = new java.util.ArrayList<>();
+            for (Track tag : selections) {
                 try {
                     boolean status = fileRepos.deleteMediaItem(tag);
                     // Only a removed track leaves the queue; a failed delete keeps playing it
-                    if (status) notifyService(context, PlaybackService.ACTION_SKIP_TO_NEXT, tag);
+                    if (status) deleted.add(tag.getId());
                     int progress = (int) Math.ceil(count.incrementAndGet() * rate);
 
                     if (status) {
@@ -109,8 +112,19 @@ public class FileOperationTask {
                 } finally {
                     finishItem(done, selections.size(), callback);
                 }
-            });
-        }
+            }
+            if (!deleted.isEmpty()) notifyDeleted(context, deleted);
+        });
+    }
+
+    /** Tells the playback service which tracks were deleted; it checks each against the library. */
+    private static void notifyDeleted(Context context, List<Long> trackIds) {
+        long[] ids = new long[trackIds.size()];
+        for (int i = 0; i < ids.length; i++) ids[i] = trackIds.get(i);
+        Intent intent = new Intent(context, MusicMateServiceImpl.class);
+        intent.setAction(PlaybackService.ACTION_SKIP_TO_NEXT);
+        intent.putExtra(PlaybackService.EXTRA_MUSIC_IDS, ids);
+        androidx.core.content.ContextCompat.startForegroundService(context, intent);
     }
 
     /**
@@ -146,7 +160,7 @@ public class FileOperationTask {
         }
     }
 
-    /** Tells the playback service that a track's file was deleted (ACTION_SKIP_TO_NEXT) or moved. */
+    /** Tells the playback service that a track's file moved. */
     private static void notifyService(Context context, String action, Track tag) {
         Intent intent = new Intent(context, MusicMateServiceImpl.class);
         intent.setAction(action);

@@ -340,8 +340,8 @@
     <string name="analyze_music">Mastering Analysis</string>
     <string name="move_to_trash">Delete</string>
     <string name="move_to_music">Move Song</string>
-    <string name="remove_track_confirm_single">Delete this song\'s file from storage?</string>
-    <string name="remove_track_confirm_multiple">Delete these songs\' files from storage?</string>
+    <string name="remove_track_confirm_single">Delete this song\'s file from storage? If another library entry uses the same file, only this entry is removed.</string>
+    <string name="remove_track_confirm_multiple">Delete these songs\' files from storage? If a library entry you did not select uses the same file, the file stays and only the selected entry is removed.</string>
     <string name="analyst">Analyst</string>
     <string name="notification_server_running">Server is active on your WiFi network</string>
     <string name="notification_server_not_running">Required WiFi or Hotspot network</string>

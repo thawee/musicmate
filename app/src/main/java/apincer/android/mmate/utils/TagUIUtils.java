@@ -9,8 +9,6 @@ import static apincer.music.core.Constants.TITLE_DSD;
 import static apincer.music.core.utils.StringUtils.isEmpty;
 import static apincer.music.core.utils.StringUtils.trimToEmpty;
 import static apincer.music.core.utils.TagUtils.isDSD;
-import static apincer.music.core.utils.TagUtils.isDSD256;
-import static apincer.music.core.utils.TagUtils.isDSD64;
 import static apincer.music.core.utils.TagUtils.isHiRes;
 import static apincer.music.core.utils.TagUtils.isLossless;
 import static apincer.music.core.utils.TagUtils.isLossy;
@@ -113,8 +111,7 @@ public class TagUIUtils {
         /* IFI DAC v2
         yellow - pcm 44.1/48
         white  - pcm >= 88.2
-        cyan   - dsd 64/128
-        red    - dsd 256
+        cyan   - dsd (MusicMate uses one DSD color for every rate)
         green  - MQA
         blue   - MQA Studio
         */
@@ -123,12 +120,11 @@ public class TagUIUtils {
             return context.getColor(R.color.resolution_mqa_studio);
         }else if(isMQA(tag)){
             return context.getColor(R.color.resolution_mqa);
-        }else if(isHiRes(tag)) {
+        }else if(isDSD(tag)) {
+            return context.getColor(R.color.badge_dsd_text);
+        }else if(tag.getAudioSampleRate() >= 88200) {
+            // By sample rate, as on the DAC: a 16-bit file at 96 kHz is not 44.1/48
             return context.getColor(R.color.resolution_pcm_96);
-        } else if(isDSD64(tag)) {
-                return context.getColor(R.color.badge_dsd_text);
-        } else if(isDSD256(tag)) {
-                return context.getColor(R.color.badge_dsd_text);
         }else {
             // 44.1 - 48
             return context.getColor(R.color.resolution_pcm_44_48);
@@ -150,7 +146,7 @@ public class TagUIUtils {
             return context.getColor(R.color.resolution_mqa_studio);
         }else if(isMQA(tag)){
             return context.getColor(R.color.resolution_mqa);
-        }else if(isDSD64(tag) || isDSD256(tag)) {
+        }else if(isDSD(tag)) {
             return context.getColor(R.color.badge_dsd_text);
         } else if(isLossless(tag) || isHiRes(tag)) {
             return context.getColor(R.color.resolution_pcm_96);

@@ -92,14 +92,6 @@ public class TagUtils {
         return tag.getAudioBitsDepth()==Constants.QUALITY_BIT_DEPTH_DSD;
     }
 
-    public static boolean isDSD64(Track tag) {
-        return tag.getAudioBitsDepth()==Constants.QUALITY_BIT_DEPTH_DSD;
-    }
-
-    public static boolean isDSD256(Track tag) {
-        return tag.getAudioBitsDepth()==Constants.QUALITY_BIT_DEPTH_DSD;
-    }
-
     public static boolean isHiRes(@UnknownNullability Track tag) {
         // > 24/96
         // JAS,  96kHz/24bit format or above

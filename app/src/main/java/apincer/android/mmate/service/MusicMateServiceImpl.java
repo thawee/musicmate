@@ -712,9 +712,11 @@ public class MusicMateServiceImpl extends MediaLibraryService implements Playbac
                 case ACTION_SKIP_TO_NEXT:
                 case ACTION_SKIP_NEXT:
                 case ACTION_PLAY_NEXT:
+                    long[] deletedIds = intent.getLongArrayExtra(EXTRA_MUSIC_IDS);
                     long deletedId = intent.getLongExtra(EXTRA_MUSIC_ID, -1);
-                    if (deletedId != -1) {
-                        onTrackDeleted(deletedId);
+                    if (deletedIds == null && deletedId != -1) deletedIds = new long[]{deletedId};
+                    if (deletedIds != null) {
+                        onDeletionNotice(deletedIds);
                     } else {
                         skipToNextInQueue();
                     }
@@ -2279,15 +2281,34 @@ public class MusicMateServiceImpl extends MediaLibraryService implements Playbac
         handleTrackStartEvent(song);
     }
 
+    /**
+     * A deletion notice arrives as an intent that any app can send, so only tracks that are gone from the
+     * library leave the queue. The lookup runs off the main thread; the queue changes on it.
+     */
+    private void onDeletionNotice(long[] trackIds) {
+        scheduler.execute(() -> {
+            long[] gone = java.util.Arrays.stream(trackIds)
+                    .filter(id -> tagRepos == null || tagRepos.findById(id) == null).toArray();
+            if (gone.length < trackIds.length) Log.w(TAG, "Ignored a deletion notice for tracks still in the library");
+            if (gone.length > 0) new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> onTracksDeleted(gone));
+        });
+    }
+
     @Override
     public void onTrackDeleted(long trackId) {
+        onTracksDeleted(new long[]{trackId});
+    }
+
+    /** Removes every deleted track first, then advances once, so playback never starts one that is also going. */
+    private void onTracksDeleted(long[] trackIds) {
         Track current = getNowPlayingSong();
-        boolean isCurrent = (current != null && current.getId() == trackId);
-        if (queueManager != null) {
-            queueManager.removeTrackById(trackId);
+        boolean isCurrent = false;
+        for (long trackId : trackIds) {
+            if (current != null && current.getId() == trackId) isCurrent = true;
+            if (queueManager != null) queueManager.removeTrackById(trackId);
         }
         if (isCurrent) {
-            Log.i(TAG, "Currently playing track deleted (ID " + trackId + "). Advancing to next track in queue.");
+            Log.i(TAG, "Currently playing track deleted (ID " + current.getId() + "). Advancing to next track in queue.");
             // The queue keeps the deleted track's follower; null means it was the last track
             Track next = (queueManager != null) ? queueManager.getNextTrack(true) : null;
             if (next != null) {

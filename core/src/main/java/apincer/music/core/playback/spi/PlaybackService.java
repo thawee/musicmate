@@ -16,6 +16,8 @@ public interface PlaybackService {
     String ACTION_TRACK_MOVED = "apincer.android.mmate.playback.ACTION_TRACK_MOVED";
    // String ACTION_SET_DLNA_PLAYER = "apincer.android.mmate.playback.ACTION_SET_DLNA_PLAYER";
     String EXTRA_MUSIC_ID = "EXTRA_MUSIC_ID";
+    /** With ACTION_SKIP_TO_NEXT: the ids of tracks that were deleted together. */
+    String EXTRA_MUSIC_IDS = "EXTRA_MUSIC_IDS";
 
 
     void skipToPrevious();

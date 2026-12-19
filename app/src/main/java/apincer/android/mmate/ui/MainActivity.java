@@ -2138,9 +2138,6 @@ public class MainActivity extends AppCompatActivity implements apincer.android.m
                                     state.updateStatus(tag, status);
                                     state.setProgress(progress);
                                     if (FileOperationTask.isFailureStatus(status)) failed.add(tag);
-                                    if ("Deleted".equalsIgnoreCase(status) && isPlaybackServiceBound && playbackService != null) {
-                                        playbackService.onTrackDeleted(tag);
-                                    }
                                 });
                             }
 
@@ -2214,9 +2211,6 @@ public class MainActivity extends AppCompatActivity implements apincer.android.m
                                     state.updateStatus(tag, status);
                                     state.setProgress(progress);
                                     if (FileOperationTask.isFailureStatus(status)) failed.add(tag);
-                                    if ("Deleted".equalsIgnoreCase(status) && isPlaybackServiceBound && playbackService != null) {
-                                        playbackService.onTrackDeleted(tag);
-                                    }
                                 });
                             }
 

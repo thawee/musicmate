@@ -1261,3 +1261,11 @@ Findings and evidence are in the scratchpad report `engagement-musicmate-2026-12
 ## Moved songs stay in the queue (2026-12-19, user decision)
 - [x] A successful move sends a track-moved notice instead of the delete notice. The service swaps in the moved track (new path) in the queue, keeps the playing song playing, and re-hands a gapless follower that pointed at the old file.
 - [x] Unit test for QueueManager.replaceTrack, then TrackMovedProbe on the emulator: it renames a temporary WAV while it plays (not a real Organize), seeks past the buffer, and checks the handed next song and a moved next song.
+
+## Release 3.40.4 and fix items 2 to 5 (2026-12-19, user said go ahead)
+- [x] Commit the moved-songs fix with TrackMovedProbe, release 3.40.4, push play-storage, master and the tag, and watch CI.
+- [x] Deleting the playing song and the next one together no longer starts the next song before its file is gone.
+- [x] The delete dialog wording is right when several library entries share one file.
+- [x] Other apps cannot remove queue songs with a forged delete notice: the service only acts on tracks gone from the library. Plain skip and play commands stay open, as any media controller can send them.
+- [x] Quality labels already read Lossless for 16-bit at 96 kHz. The icon color now follows the sample rate, and the duplicate DSD64/DSD256 helpers are gone.
+- [x] Tests, emulator checks, review, then release 3.40.5.
