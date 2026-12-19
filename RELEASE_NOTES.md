@@ -1,9 +1,17 @@
-# MusicMate 3.40.4
+# MusicMate 3.40.5
 
-**Moved songs keep playing.** When you organized or moved a song, MusicMate treated it like a deleted song. It left the queue, and if it was playing, the phone skipped to the next song. Now the song stays in the queue with its new location and keeps playing. On the phone you may hear a short pause while the player switches to the new file at the same position.
+**Deleting songs that share a file works.** When two library entries pointed at the same file and you deleted both, the file stayed on storage. Now the file is deleted.
 
-**Tested on an Android 16 emulator.** A test played a 3-minute WAV file, moved it, seeked to 2:30, and let the next song, which was also moved, start from its new file. Without the fix, the seek broke the playing song. ALAC, AIFF and DSD files play through a different decoder and were not tested.
+**Deleting several songs updates the queue once.** The queue removes all the deleted songs together and then moves on, so it does not start a song that is also being deleted.
 
-**Validation.** All unit tests passed in both builds, plus 4 instrumented test classes on the emulator.
+**Other apps cannot empty your queue.** Before, any app on the phone could remove songs from MusicMate's queue. Now MusicMate removes a song only when it is gone from your library. Other apps can still send play and skip commands, as they can to any music player.
 
-Version code: 176. See [CHANGELOG.md](https://github.com/thawee/musicmate/blob/v3.40.4/CHANGELOG.md) for details.
+**Clearer delete message.** The delete sheet says that only the library entry is removed when another entry uses the same file.
+
+**Icon colors by sample rate.** A 16-bit file at 96 kHz now gets the high sample rate color instead of the 44.1/48 kHz one.
+
+**Tested on an Android 16 emulator.** A test deleted the playing song, the next song and two entries that share a file. The old version left the shared file on storage in 3 of 3 runs, and this version passed 3 of 3. It also checked that a delete notice for a song still in the library changes nothing. The old race, where the next song started before its file was gone, did not reproduce in that test, so that part is a design fix. If a song is deleted in the first moment after it starts, the player can still skip ahead until the queue update arrives.
+
+**Validation.** All unit tests passed in both builds, plus 5 instrumented test classes on the emulator.
+
+Version code: 177. See [CHANGELOG.md](https://github.com/thawee/musicmate/blob/v3.40.5/CHANGELOG.md) for details.

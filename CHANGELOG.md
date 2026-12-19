@@ -11,6 +11,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Lazy FLAC allocation:** Deferred audio workspace creation remains excluded from 3.23.0 because prior phone latency/memory results were mixed. Source snapshots and measurements are preserved in PERFORMANCE.md section 14.
 - **Request parser/copy experiment:** The combined framing-validation and copy-reduction change remains excluded from 3.23.0 after higher phone seek maxima. The existing release parser is retained; see PERFORMANCE.md section 13.
 
+## [3.40.5] - 2026-12-19
+
+### Fixed
+- **Shared files are deleted:** When two library entries share one file and both were deleted together, the deletes ran in parallel, each saw the other entry, and the file stayed on storage. Deletes now run one at a time, so the last entry deletes the file. A large batch takes a little longer.
+- **One queue update per delete batch:** The queue removes every deleted song at once and then moves on, so it does not start a song that the same batch deletes. The library screen no longer sends a second notice per song. This is a design fix; the old race did not reproduce on the emulator in a realistic test.
+- **Forged delete notices are ignored:** The playback service only removes queue songs that are gone from the library. Before, any app on the phone could remove songs from the queue with a song id. Plain skip and play commands stay open to other apps, as for any media player.
+- **Delete wording for shared files:** The delete sheet says that only the entry is removed when another library entry uses the same file.
+- **Quality icon color:** The resolution color of generated icons follows the sample rate, so a 16-bit file at 96 kHz (and a 24-bit file at 88.2 kHz) gets the 88.2 kHz and higher color instead of the 44.1/48 kHz one. Duplicate DSD helpers were removed; DSD keeps one color for every rate.
+
+### Known limit
+- If the player has not opened the playing song's file yet when the song is deleted, the player reports a missing file and skips ahead, possibly into other songs of the same batch, until the batch's queue update arrives.
+
 ## [3.40.4] - 2026-12-19
 
 ### Fixed
