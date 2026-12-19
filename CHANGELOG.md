@@ -11,6 +11,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Lazy FLAC allocation:** Deferred audio workspace creation remains excluded from 3.23.0 because prior phone latency/memory results were mixed. Source snapshots and measurements are preserved in PERFORMANCE.md section 14.
 - **Request parser/copy experiment:** The combined framing-validation and copy-reduction change remains excluded from 3.23.0 after higher phone seek maxima. The existing release parser is retained; see PERFORMANCE.md section 13.
 
+## [3.40.3] - 2026-12-19
+
+### Fixed
+- **Delete says what it does:** The tag editor's Delete sheet asked "Remove this track from your Library?" but deleted the file. It now asks "Delete this song's file from storage?", the library's delete dialog is titled "Delete from storage", and both buttons say Delete. When several library entries share one file, deleting one entry still removes only that entry.
+- **Saved DLNA player kept:** At startup, MusicMate switched to the phone at once instead of waiting for the last-used DLNA renderer, and saved the phone as the choice, so it never looked for the renderer again. It now waits up to 8 seconds for the saved renderer, and if the renderer is off, it plays on the phone but keeps the renderer as the choice for the next start.
+- **Play while another controller is in charge:** A play, next or previous tap while another DLNA controller drives the stream shows "<player> is in control. Pick this phone to play here." with a Choose player button. Before, the tap did nothing, and the tag editor said "Playing" although nothing played.
+- **Queue Undo:** If a removed song cannot be put back, the queue says so.
+- **Player picker:** The picker no longer lists installed music apps. Since 3.36.0, choosing one did nothing.
+
+### Changed
+- **README and About page:** The README opens with what MusicMate does best and a line of specifications. On the About page, the server card is titled Lossless DLNA Server, a Tuning & Leveling card replaces the sleep timer card, and the philosophy quote no longer contradicts the EQ features.
+
 ## [3.40.2] - 2026-12-19
 
 ### Fixed
