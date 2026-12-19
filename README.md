@@ -1,6 +1,6 @@
 # MusicMate
 
-MusicMate is a music player and library manager for Android. It is made for people who keep their own music files, including high-resolution files. It plays your music on the phone, through a USB DAC or Bluetooth, or on DLNA players in your home. It also shows what each file is (format, bit depth, sample rate and dynamic range), and it helps you keep your tags in order.
+MusicMate is a music player and library manager for Android, built for high-resolution collections. It plays each file at its own sample rate through a USB DAC when the DAC supports it, sends files unchanged to DLNA streamers, and shows the real quality of every track: format, bit depth, sample rate and dynamic range. It also helps you keep your tags in order.
 
 <p align="center">
   <img src="docs/screenshots/library.png" width="19%" alt="Library">
@@ -9,6 +9,8 @@ MusicMate is a music player and library manager for Android. It is made for peop
   <img src="docs/screenshots/song-details.png" width="19%" alt="Song details">
   <img src="docs/screenshots/server.png" width="19%" alt="Media server">
 </p>
+
+<p align="center">Hi-Res up to 384 kHz and DSD · LDAC and aptX HD shown · ReplayGain leveling at -14 LUFS · Measured EQ for cars and speakers, AutoEQ for headphones</p>
 
 ---
 

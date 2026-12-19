@@ -266,7 +266,7 @@ fun AboutScreen(
 
                     FeatureItem(
                         iconRes = R.drawable.rounded_music_cast_24,
-                        title = "DLNA Media Server",
+                        title = "Lossless DLNA Server",
                         desc = "Players on your network play your files as they are, with no conversion, including 24-bit / 192 kHz and DSD."
                     )
                     FeatureItem(
@@ -276,8 +276,8 @@ fun AboutScreen(
                     )
                     FeatureItem(
                         iconRes = R.drawable.rounded_equalizer_24,
-                        title = "Quality & Playback Tools",
-                        desc = "Measure the dynamic range of each file, control the volume of a DLNA player, and stop music with a sleep timer."
+                        title = "Tuning & Leveling",
+                        desc = "Correct your car or speaker with a measured EQ, load AutoEQ profiles for headphones, and even out loudness with ReplayGain at -14 LUFS."
                     )
                 }
             }
@@ -299,7 +299,7 @@ fun AboutScreen(
                     )
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
-                        text = "“MusicMate is engineered for listeners who believe that sound reproduction should be authentic, bit-perfect, and dynamic — preserving the master studio intent without artificial coloration.”",
+                        text = "“MusicMate is built for listeners who want to hear their files as they were mastered, and to know exactly what they are playing.”",
                         color = Color(0xFFE0E0E0),
                         fontSize = 12.5.sp,
                         lineHeight = 18.sp,
