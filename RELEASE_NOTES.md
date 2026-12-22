@@ -1,15 +1,13 @@
-# MusicMate 3.40.6
+# MusicMate 3.40.7
 
-**Now Playing shows its shortcuts.** A small audio-wave button in the corner of the cover flips it to the audio details. When you double-tap the cover to play or pause, a play or pause icon now fades over it with a light vibration, so you can see what happened. Screen readers get a "Play or pause" action on the cover.
+**Check the cabin before measuring.** Pause your music and tap **Check microphone** on the speaker setup screen. The live indicator tells you when the cabin sounds quiet, suggests how to reduce noise and helps you resolve microphone access problems. The check is optional and saves no audio.
 
-**Find the playing song.** A new button next to Song details shows the playing song in your library list. It does the same as a long press on the mini player.
+**Fewer repeat measurements.** MusicMate gives you two seconds to hold the phone steady and shows progress through each sweep. If a position needs another try, you keep the earlier recordings. You can also repeat the final check without starting over.
 
-**Clearer messages.** The app's short messages now use real singular and plural forms, such as "Saved 1 song" and "Saved 3 songs". Error messages say what failed, and all of them can now be translated.
+**More accurate noise warnings.** Nearby noisy frequencies sometimes caused unnecessary retries because their ranges overlapped. MusicMate now counts the overlap once. It still checks the signal at each frequency and leaves unreliable ranges out of the tuning.
 
-**Smaller fixes.** The Close button of the smart playlist dialog is easier to tap. Loading a microphone calibration before you choose a microphone now says "Choose a microphone first."
+**Review your tuning.** Tap **Show frequency response** to see the curves. If you change the sound target, your profile name stays in place and saving waits for the new correction.
 
-**Tested on an Android 16 emulator.** The new buttons, the double-tap icon and the jump to the playing song in the list were checked on screen, also at 1.3x font size. Every new message was checked for correct placeholders. TalkBack was not tested, and most messages were not shown on screen.
+**Validation.** Both app variants passed 526 unit tests each. All 16 calibration and microphone screen tests passed twice on an Android emulator. The live noise indicator is an estimate and has not been tested in a car.
 
-**Validation.** All unit tests passed in both builds.
-
-Version code: 178. See [CHANGELOG.md](https://github.com/thawee/musicmate/blob/v3.40.6/CHANGELOG.md) for details.
+Version code 179. See [CHANGELOG.md](https://github.com/thawee/musicmate/blob/v3.40.7/CHANGELOG.md) for details.

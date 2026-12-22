@@ -11,6 +11,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Lazy FLAC allocation:** Deferred audio workspace creation remains excluded from 3.23.0 because prior phone latency/memory results were mixed. Source snapshots and measurements are preserved in PERFORMANCE.md section 14.
 - **Request parser/copy experiment:** The combined framing-validation and copy-reduction change remains excluded from 3.23.0 after higher phone seek maxima. The existing release parser is retained; see PERFORMANCE.md section 13.
 
+## [3.40.7] - 2026-12-22
+
+### Added
+- An optional **Check microphone** button on the speaker setup screen shows live background noise and helps resolve microphone access problems. The preview saves no audio.
+
+### Changed
+- Speaker calibration gives you two seconds to settle the phone, shows sweep progress and explains how to retry a failed position or repeat the final check.
+- The review screen keeps the frequency response graph behind **Show frequency response** and preserves the profile name when you change targets.
+
+### Fixed
+- Overlapping noisy frequency ranges now count only once toward the 1.5-octave exclusion limit. The 20 dB signal-to-noise requirement still applies.
+- Calibration reports silent microphone input and incomplete playback separately. Saving waits until the correction for the selected target is ready.
+
 ## [3.40.6] - 2026-12-19
 
 ### Changed
