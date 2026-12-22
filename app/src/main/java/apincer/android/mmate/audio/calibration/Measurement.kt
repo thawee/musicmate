@@ -137,7 +137,7 @@ class MeasurementSession {
 
     /** A rejected position leaves previous measurements intact so the user can retry it. */
     fun add(take: Take.Accepted): Boolean {
-        if (TakeAnalyzer.unreliableBands(positions + take).size > TakeAnalyzer.MAX_UNRELIABLE_BANDS) return false
+        if (!PeqFitter.exclusionsFit(TakeAnalyzer.unreliableBands(positions + take))) return false
         positions += take
         return true
     }
@@ -207,9 +207,13 @@ class TakeAnalyzer(private val deconvolver: Deconvolver) {
         }
         // A few contaminated bands can be protected during fitting; broad noise still rejects.
         val noisy = SNR_BANDS_HZ.indices.filter { SNR_BANDS_HZ[it] >= 100.0 && bandSnr[it] < MIN_SNR_DB }
-        if (noisy.size > MAX_UNRELIABLE_BANDS) {
+        if (!PeqFitter.exclusionsFit(noisy.map { SNR_BANDS_HZ[it] })) {
             val worst = noisy.minBy { bandSnr[it] }
-            return Take.Rejected(Take.Reason.TOO_QUIET, "Only %.0f dB above the noise near %.0f Hz".format(bandSnr[worst], SNR_BANDS_HZ[worst]))
+            return Take.Rejected(
+                Take.Reason.TOO_QUIET,
+                ("The sweep fell short of the %.0f dB margin over background noise in ${noisy.size} bands. " +
+                    "The smallest margin was %.1f dB at %.0f Hz").format(MIN_SNR_DB, bandSnr[worst], SNR_BANDS_HZ[worst])
+            )
         }
         val responseDb = smoothedDb(irPower, rate).also { db -> micDb?.let { mic -> db.indices.forEach { db[it] -= mic[it] } } }
         return Take.Accepted(responseDb, bandSnr, delay, (onset - (sweep.length - 1)).toDouble() / rate)
@@ -264,8 +268,6 @@ class TakeAnalyzer(private val deconvolver: Deconvolver) {
         private const val MAX_DELAY_SECONDS = 2.5
         private const val CLIP = 0.99
         const val MIN_SNR_DB = 20.0
-        /** At most one octave's worth of bands above 100 Hz may be excluded in a session. */
-        const val MAX_UNRELIABLE_BANDS = 3
         private const val AMBIENT_SECONDS = 0.25
         private const val AMBIENT_FFT_SIZE = 1 shl 14
         private const val MIN_PEAK_RATIO = 3.0

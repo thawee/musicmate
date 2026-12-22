@@ -1,14 +1,12 @@
 package apincer.android.mmate.ui.compose
 
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -37,6 +35,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -53,6 +52,8 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
@@ -65,10 +66,13 @@ import apincer.android.mmate.audio.calibration.CalibrationOutput
 import apincer.android.mmate.audio.calibration.CalibrationWizard
 import apincer.android.mmate.audio.calibration.FitResult
 import apincer.android.mmate.audio.calibration.FrequencyGrid
+import apincer.android.mmate.audio.calibration.MicReadiness
 import apincer.android.mmate.audio.calibration.PeqFitter
 import apincer.android.mmate.audio.calibration.SpeakerTarget
 import apincer.android.mmate.audio.calibration.StereoFit
 import apincer.android.mmate.audio.calibration.SweepRecorder
+import apincer.android.mmate.audio.calibration.SweepRecorder.Progress.Phase
+import kotlinx.coroutines.flow.StateFlow
 import kotlin.math.ln
 
 private val Measured = MusicMateDesignTokens.Text.Secondary
@@ -99,7 +103,11 @@ fun CarCalibrationScreen(
     onFixtureName: (String) -> Unit = {},
     onCheck: () -> Unit = {},
     onSkipCheck: () -> Unit = {},
-    onTarget: (SpeakerTarget) -> Unit = {}
+    onTarget: (SpeakerTarget) -> Unit = {},
+    progress: StateFlow<SweepRecorder.Progress?>? = null,
+    micReadiness: StateFlow<MicReadiness>? = null,
+    onCheckMic: () -> Unit = {},
+    onStopMic: () -> Unit = {}
 ) {
     val headphone = output == CalibrationOutput.HEADPHONE
     var fixtureConfirmed by remember { mutableStateOf(false) }
@@ -128,10 +136,13 @@ fun CarCalibrationScreen(
         }
         StageStrip(stageOf(step), finished = step is CalibrationWizard.Step.Done)
 
+        val scroll = rememberScrollState()
+        // A new spot, recording or retry starts at its instructions. Keep the review in place during a refit.
+        LaunchedEffect(if (step is CalibrationWizard.Step.Result) step::class else step) { scroll.scrollTo(0) }
         Column(
             modifier = Modifier
                 .weight(1f)
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(scroll)
                 .padding(horizontal = 20.dp, vertical = 20.dp)
         ) {
             when (step) {
@@ -150,7 +161,7 @@ fun CarCalibrationScreen(
                             fixtureConfirmed = !fixtureConfirmed
                             onFixtureConfirmed(fixtureConfirmed)
                         }) { Text(if (fixtureConfirmed) "✓ Fixture and matching target confirmed" else "Confirm fixture and matching target") }
-                    } else Checklist(unprocessedMic)
+                    } else Checklist(unprocessedMic, micReadiness, onCheckMic, onStopMic)
                     if (microphones.isNotEmpty()) {
                         Spacer(Modifier.height(16.dp))
                         Heading("Measurement microphone")
@@ -167,7 +178,7 @@ fun CarCalibrationScreen(
                         Spacer(Modifier.height(16.dp))
                         Heading("Microphone calibration")
                         if (micCalibrationName == null) {
-                            Small("A measurement microphone comes with a calibration file. Import it so the correction leaves the microphone's own response out. For a microphone pointing at the roof, use its 90 degree file.")
+                            Small("Using the phone microphone? You can start without a file. For a measurement microphone, import its matching calibration file. Use the 90° file if it points at the roof.")
                             TextButton(onClick = onImportMicCalibration) { Text("Import calibration file") }
                         } else {
                             Small("Using $micCalibrationName for this microphone.")
@@ -178,10 +189,10 @@ fun CarCalibrationScreen(
                         }
                     }
                 }
-                is CalibrationWizard.Step.Position -> Position(step, headphone)
+                is CalibrationWizard.Step.Position -> Position(step, headphone, progress)
                 CalibrationWizard.Step.Fitting -> Working("Working out the correction")
-                is CalibrationWizard.Step.Result -> Result(step.fit, unprocessedMic, name, headphone, step.target, onTarget, step.stereo) { name = it }
-                is CalibrationWizard.Step.Verifying -> Verifying(step, headphone)
+                is CalibrationWizard.Step.Result -> Result(step, unprocessedMic, name, headphone, onTarget) { name = it }
+                is CalibrationWizard.Step.Verifying -> Verifying(step, headphone, progress)
                 is CalibrationWizard.Step.Done -> Done(step, headphone)
             }
         }
@@ -200,7 +211,12 @@ fun CarCalibrationScreen(
                         Notice(it)
                         Spacer(Modifier.height(12.dp))
                     }
-                    PrimaryButton("Save and check") { onSave(name) }
+                    val pending = step.pendingTarget
+                    if (pending == null) PrimaryButton("Save and check") { onSave(name) }
+                    else Box(Modifier.fillMaxWidth().heightIn(min = 52.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                        contentAlignment = Alignment.Center) {
+                        Working("Updating ${pending.label} tuning…")
+                    }
                 }
                 is CalibrationWizard.Step.Verifying -> if (!step.measuring) Column {
                     PrimaryButton("Start check", onClick = onCheck)
@@ -208,7 +224,12 @@ fun CarCalibrationScreen(
                         Text("Skip check", color = MusicMateDesignTokens.Brand.Gold)
                     }
                 }
-                is CalibrationWizard.Step.Done -> PrimaryButton("Done", onClick = onClose)
+                is CalibrationWizard.Step.Done -> Column {
+                    if (step.retry != null) {
+                        PrimaryButton("Check again", onClick = onCheck)
+                        TextButton(onClick = onClose, modifier = Modifier.fillMaxWidth()) { Text("Done") }
+                    } else PrimaryButton("Done", onClick = onClose)
+                }
                 else -> {}
             }
         }
@@ -228,7 +249,7 @@ private fun StageStrip(current: Int, finished: Boolean) {
     Column(
         modifier = Modifier
             .padding(horizontal = 20.dp)
-            .clearAndSetSemantics { contentDescription = "Step ${current + 1} of ${STAGES.size}, ${STAGES[current]}" }
+            .clearAndSetSemantics { contentDescription = if (finished) "Finished" else "Step ${current + 1} of ${STAGES.size}, ${STAGES[current]}" }
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             STAGES.indices.forEach { i ->
@@ -254,53 +275,94 @@ private fun StageStrip(current: Int, finished: Boolean) {
 }
 
 @Composable
-private fun Checklist(unprocessedMic: Boolean) {
-    Title("Measure how your speaker sounds")
-    Body("A 10-second test sweep plays through each side of the speaker in turn while the phone listens at five spots around your head. MusicMate then builds an EQ that corrects it.")
-    Spacer(Modifier.height(24.dp))
-    Heading("Before you start")
+private fun Checklist(unprocessedMic: Boolean, micReadiness: StateFlow<MicReadiness>?, onCheckMic: () -> Unit, onStopMic: () -> Unit) {
+    Title("Get ready to measure")
+    Body("5 spots · About 3 minutes")
+    if (micReadiness != null) {
+        Spacer(Modifier.height(12.dp))
+        MicrophoneCheck(micReadiness, onCheckMic, onStopMic)
+    }
+    Spacer(Modifier.height(12.dp))
     listOf(
-        "In a car: parked, engine off or idling, windows closed, fan off",
-        "At home: a quiet room, seated where you usually listen",
-        "Android Auto or the Bluetooth speaker connected, so music plays through it",
-        "The car's or speaker's own EQ and sound effects set to flat",
-        "Volume at your usual level"
+        "Park, close the windows and turn off the fan and engine if possible. At home, choose a quiet room.",
+        "Set the speaker EQ to flat and turn off sound effects.",
+        "Play music through both speakers at a comfortable volume, then pause. Keep that volume for the whole test."
     ).forEachIndexed { i, text -> NumberedItem(i + 1, text) }
+    Spacer(Modifier.height(12.dp))
+    Small("At each spot, you’ll hear the left speaker, a pause, then the right speaker.")
     if (!unprocessedMic) {
         Spacer(Modifier.height(16.dp))
         Notice("This phone only offers its voice microphone, so the result will be approximate.")
     }
     Spacer(Modifier.height(16.dp))
     Small("Recordings are analysed on this phone and discarded. Only the measured response and the EQ are saved.")
-    Spacer(Modifier.height(8.dp))
-    Small("Steady engine noise may limit correction at a few frequencies. For the fullest calibration, switch the engine off when possible.")
 }
 
 @Composable
-private fun Position(step: CalibrationWizard.Step.Position, headphone: Boolean = false) {
+private fun MicrophoneCheck(readiness: StateFlow<MicReadiness>, onCheck: () -> Unit, onStop: () -> Unit) {
+    val status by readiness.collectAsState()
+    val color = when (status) {
+        MicReadiness.READY -> MusicMateDesignTokens.Status.Positive
+        MicReadiness.NOISY -> MusicMateDesignTokens.Brand.GoldAmber
+        MicReadiness.UNAVAILABLE, MicReadiness.DENIED -> MusicMateDesignTokens.Status.Destructive
+        else -> MusicMateDesignTokens.Text.Secondary
+    }
+    val (title, detail) = when (status) {
+        MicReadiness.IDLE -> "Microphone check" to "Optional. Pause music, then check the background noise before you start."
+        MicReadiness.LISTENING -> "Listening…" to "Keep still and quiet. No audio is saved."
+        MicReadiness.READY -> "Ready to measure" to "The microphone sounds quiet. The sweeps will check each frequency."
+        MicReadiness.NOISY -> "Background noise detected" to "Pause music, close the windows or turn off the fan. You can still start."
+        MicReadiness.UNAVAILABLE -> "Microphone unavailable" to "Check microphone access, end any calls or select another microphone below."
+        MicReadiness.DENIED -> "Microphone access needed" to "Allow microphone access for MusicMate in Android settings, then try again."
+    }
+    Column(Modifier.fillMaxWidth().background(MusicMateDesignTokens.Surfaces.Surface, RoundedCornerShape(12.dp))
+        .padding(horizontal = 16.dp, vertical = 8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(9.dp).background(color, CircleShape))
+            Spacer(Modifier.width(8.dp))
+            Text(title, color = MusicMateDesignTokens.Text.Primary, fontWeight = FontWeight.Bold, fontSize = 16.sp,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+        }
+        Spacer(Modifier.height(4.dp))
+        Small(detail)
+        TextButton(onClick = if (status.listening) onStop else onCheck) {
+            Text(when {
+                status.listening -> "Stop listening"
+                status == MicReadiness.IDLE -> "Check microphone"
+                else -> "Try again"
+            }, color = MusicMateDesignTokens.Brand.Gold)
+        }
+    }
+}
+
+@Composable
+private fun Position(step: CalibrationWizard.Step.Position, headphone: Boolean, progress: StateFlow<SweepRecorder.Progress?>?) {
     if (headphone) {
         Small("Reseat ${step.index + 1} of 5")
         Title(if (step.index == 0) "Initial placement" else "Reseat the headphone")
         Body("Place the same ear cup on the fixture with the same seal. Between takes, remove and reseat it to average placement differences. Keep the microphone, target, volume and output unchanged.")
-        if (step.measuring) Countdown(SweepRecorder.TOTAL_SECONDS) else step.problem?.let { Notice(it) }
+        if (step.measuring) Countdown(progress) else step.problem?.let { Notice(it) }
         NoiseNotice(step.noisyBandsHz)
         return
     }
     val name = CalibrationWizard.POSITIONS[step.index]
     Small("Spot ${step.index + 1} of ${CalibrationWizard.POSITIONS.size}")
     Title(name)
-    Body(
-        if (step.index == 0) "Hold the phone at ear height where your head is when you listen, microphone facing the front."
-        else "Move the phone about 15 cm ${name.lowercase()} of the centre spot. Same height, same grip."
-    )
+    if (step.measuring) {
+        Countdown(progress)
+    } else {
+        step.problem?.let {
+            Notice(it)
+            if (step.index > 0) Small("Earlier spots are saved for this session. Repeat only this spot.")
+        }
+        Body(
+            if (step.index == 0) "Hold the phone at ear height where your head normally rests. Face the microphone forward and keep it uncovered."
+            else "Move about 15 cm ${name.lowercase()} from the centre spot. Keep the same height and grip."
+        )
+        Small("After tapping Measure, you have ${SweepRecorder.SETTLE_SECONDS} seconds to settle. Stay still for the next ${SIDE_BY_SIDE_SECONDS.toInt()} seconds, including the quiet gap between sweeps.")
+    }
     Spacer(Modifier.height(16.dp))
     PositionMap(current = step.index)
-    Spacer(Modifier.height(16.dp))
-    if (step.measuring) {
-        Countdown(SIDE_BY_SIDE_SECONDS)
-    } else {
-        step.problem?.let { Notice(it) } ?: Small("Keep still and quiet for about %.0f seconds once you press Measure.".format(SIDE_BY_SIDE_SECONDS + 1))
-    }
     NoiseNotice(step.noisyBandsHz)
 }
 
@@ -359,23 +421,25 @@ private fun PositionMap(current: Int) {
 /** A speaker spot records the left sweep, then the right one. */
 private const val SIDE_BY_SIDE_SECONDS = 2 * SweepRecorder.TOTAL_SECONDS
 
-/** Fills over the [seconds] of one capture; analysis follows, so it ends on "Analysing". */
+/** Follow the recording, including its silent intervals, even with system animations disabled. */
 @Composable
-private fun Countdown(seconds: Double) {
-    val progress = remember { Animatable(0f) }
-    LaunchedEffect(Unit) {
-        progress.animateTo(1f, tween((seconds * 1000).toInt(), easing = LinearEasing))
-    }
-    val left = ((1f - progress.value) * seconds).toInt() + 1
+private fun Countdown(recording: StateFlow<SweepRecorder.Progress?>?) {
+    val progress = recording?.collectAsState()?.value
     Text(
-        if (progress.value < 1f) "Measuring. Keep still and quiet, $left s" else "Analysing",
+        when (progress?.phase) {
+            null, Phase.PREPARE -> "Get ready. Hold the microphone still."
+            Phase.LEFT -> "Left sweep · 1 of 2 · ${progress.secondsLeft} s left"
+            Phase.RIGHT -> "Right sweep · 2 of 2 · ${progress.secondsLeft} s left"
+            Phase.MONO -> "Recording · ${progress.secondsLeft} s left"
+            Phase.ANALYSE -> "Analysing"
+        },
         color = MusicMateDesignTokens.Text.Primary,
         fontSize = 15.sp,
         fontWeight = FontWeight.SemiBold
     )
     Spacer(Modifier.height(10.dp))
     LinearProgressIndicator(
-        progress = { progress.value },
+        progress = { progress?.fraction ?: 0f },
         color = MusicMateDesignTokens.Brand.Gold,
         trackColor = MusicMateDesignTokens.Controls.TrackInactive,
         drawStopIndicator = {},
@@ -384,32 +448,75 @@ private fun Countdown(seconds: Double) {
             .height(6.dp)
             .clip(RoundedCornerShape(3.dp))
     )
+    if (progress != null && progress.phase != Phase.ANALYSE) {
+        Small("Stay still and quiet until recording ends, even when the sound stops.")
+    }
 }
 
 @Composable
-private fun Result(fit: FitResult, unprocessedMic: Boolean, name: String, headphone: Boolean = false,
-                   target: SpeakerTarget? = null, onTarget: (SpeakerTarget) -> Unit = {}, stereo: StereoFit? = null,
-                   onName: (String) -> Unit) {
-    Title(if (headphone) "Your headphones, corrected" else "Your speaker, corrected")
-    Body("${fit.bands.size} EQ bands correct ${if (headphone) "the fixture response" else "the speaker"} from %.0f\u00A0Hz to %.0f\u00A0kHz.".format(fit.fromHz, fit.toHz / 1_000))
+private fun Result(step: CalibrationWizard.Step.Result, unprocessedMic: Boolean, name: String, headphone: Boolean,
+                   onTarget: (SpeakerTarget) -> Unit, onName: (String) -> Unit) {
+    val target = step.pendingTarget ?: step.target
+    val fit = step.fit
+    var showGraph by remember { mutableStateOf(headphone) }
+    Title(if (headphone) "Review headphone tuning" else "Review speaker tuning")
     if (target != null) {
-        Spacer(Modifier.height(16.dp))
-        Heading("Aim for")
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Heading("Sound target")
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             SpeakerTarget.entries.forEach { choice ->
                 FilterChip(selected = target == choice, onClick = { onTarget(choice) }, label = { Text(choice.label) })
             }
         }
         Small(when (target) {
-            SpeakerTarget.CAR -> "More bass and softer treble, to carry over road noise."
-            SpeakerTarget.ROOM -> "The extra bass and softer treble most listeners preferred in a 2013 listening-room study."
+            SpeakerTarget.CAR -> "Stronger bass and softer treble for driving."
+            SpeakerTarget.ROOM -> "Extra bass and gently reduced treble for listening at home."
             SpeakerTarget.FLAT -> "An even response, with no added bass or treble."
         })
+        Spacer(Modifier.height(12.dp))
     }
-    Spacer(Modifier.height(16.dp))
+    OutlinedTextField(
+        value = name,
+        onValueChange = onName,
+        label = { Text(if (headphone) "Headphone name" else "Speaker name") },
+        placeholder = { Text(if (headphone) "My headphones" else "My speaker") },
+        singleLine = true,
+        colors = speakerNameFieldColors(),
+        modifier = Modifier.fillMaxWidth()
+    )
+    Spacer(Modifier.height(8.dp))
+    Small(if (headphone) "Saving selects this correction for this output. USB EQ still needs its explicit enable switch."
+        else "Saving activates this tuning. Return to the centre spot to check it.")
+    // Keep the name editable, but never show the old graph under a newly selected target.
+    if (step.pendingTarget != null) return
+    if (step.stereo == null && target != null) {
+        Spacer(Modifier.height(12.dp))
+        Notice("Only one side was heard. Both sides will use the same correction.")
+    }
+    NoiseNotice(fit.excludedBandsHz)
+    if (fit.fromHz > 31) {
+        Spacer(Modifier.height(12.dp))
+        Small(if (headphone) "Correction below %.0f Hz is left unchanged.".format(fit.fromHz) else "Bass below %.0f Hz was too quiet to measure and is left as it is.".format(fit.fromHz))
+    }
+    if (!unprocessedMic) {
+        Spacer(Modifier.height(12.dp))
+        Notice("Approximate: measured through the phone's voice microphone, so the correction only cuts and stops at %.0f\u00A0kHz.".format(fit.toHz / 1_000))
+    }
+    Spacer(Modifier.height(12.dp))
+    TextButton(onClick = { showGraph = !showGraph }) {
+        Text(if (showGraph) "Hide frequency response" else "Show frequency response")
+    }
+    if (showGraph) {
+        Small("${fit.bands.size} EQ bands from %.0f Hz to %.0f kHz. The graph estimates how the tuning will sound.".format(fit.fromHz, fit.toHz / 1_000))
+        Spacer(Modifier.height(8.dp))
+        ResponseDetails(fit, step.stereo)
+    }
+}
+
+@Composable
+private fun ResponseDetails(fit: FitResult, stereo: StereoFit?) {
     var side by remember { mutableStateOf(Side.BOTH) }
     if (stereo != null) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Side.entries.forEach { choice ->
                 FilterChip(selected = side == choice, onClick = { side = choice }, label = { Text(choice.label) })
             }
@@ -424,31 +531,7 @@ private fun Result(fit: FitResult, unprocessedMic: Boolean, name: String, headph
     if (stereo != null) {
         Spacer(Modifier.height(8.dp))
         Small(sidesSummary(stereo))
-    } else if (target != null) {
-        Spacer(Modifier.height(8.dp))
-        Small("Only one side of the speaker made sound, so one correction serves both sides.")
     }
-    NoiseNotice(fit.excludedBandsHz)
-    if (fit.fromHz > 31) {
-        Spacer(Modifier.height(12.dp))
-        Small(if (headphone) "Correction below %.0f Hz is left unchanged.".format(fit.fromHz) else "Bass below %.0f Hz was too quiet to measure and is left as it is.".format(fit.fromHz))
-    }
-    if (!unprocessedMic) {
-        Spacer(Modifier.height(12.dp))
-        Notice("Approximate: measured through the phone's voice microphone, so the correction only cuts and stops at %.0f\u00A0kHz.".format(fit.toHz / 1_000))
-    }
-    Spacer(Modifier.height(20.dp))
-    OutlinedTextField(
-        value = name,
-        onValueChange = onName,
-        label = { Text(if (headphone) "Headphone name" else "Speaker name") },
-        placeholder = { Text(if (headphone) "My headphones" else "My speaker") },
-        singleLine = true,
-        colors = speakerNameFieldColors(),
-        modifier = Modifier.fillMaxWidth()
-    )
-    Spacer(Modifier.height(8.dp))
-    Small(if (headphone) "Saving selects this correction for this output. Then one more sweep can check the fixture response. USB EQ still needs its explicit enable switch." else "Saving makes this correction active. Then one more sweep at the centre spot can check it.")
 }
 
 private enum class Side(val label: String) { BOTH("Both"), LEFT("Left"), RIGHT("Right") }
@@ -470,33 +553,38 @@ private fun sidesSummary(stereo: StereoFit): String {
 }
 
 @Composable
-private fun Verifying(step: CalibrationWizard.Step.Verifying, headphone: Boolean = false) {
+private fun Verifying(step: CalibrationWizard.Step.Verifying, headphone: Boolean, progress: StateFlow<SweepRecorder.Progress?>?) {
     Title(if (step.measuring) "Checking the correction" else "Check the correction")
     Body(if (headphone) "Keep the headphone seated on the fixture as for the last measurement." else "Hold the phone at the centre spot again.")
     if (!step.measuring) {
         Spacer(Modifier.height(8.dp))
-        Small("The correction is saved. The check plays one more sweep through it; skipping leaves it \"Not checked\".")
+        val sweeps = if (step.stereo != null) "both sweeps" else "one sweep"
+        Small("The correction is saved. The check plays $sweeps at the same volume to confirm the EQ works as expected.")
+    } else {
+        Countdown(progress)
     }
     Spacer(Modifier.height(16.dp))
     if (!headphone) PositionMap(current = 0)
-    if (step.measuring) {
-        Spacer(Modifier.height(16.dp))
-        Countdown(if (step.stereo != null) SIDE_BY_SIDE_SECONDS else SweepRecorder.TOTAL_SECONDS)
-    }
     NoiseNotice(step.profile.excludedBandsHz)
 }
 
 @Composable
 private fun Done(step: CalibrationWizard.Step.Done, headphone: Boolean = false) {
     val profile = step.profile
-    Title("${profile.name} is calibrated")
+    Title("${profile.name} saved")
     Spacer(Modifier.height(4.dp))
+    if (step.checkProblem != null && profile.verified != null) Small("Previous check result")
     val worst = profile.worstDeviationDb ?: 0.0
     when (profile.verified) {
         true -> Verdict(if (profile.excludedBandsHz.isEmpty() && !step.partialCheck) "Check passed, within ±3 dB" else "Reliable frequencies passed, within ±3 dB", "Largest difference %.1f dB.".format(worst), MusicMateDesignTokens.Brand.AcousticTeal)
-        false -> Verdict("Off by up to %.1f dB".format(worst), if (headphone) "The correction is saved for this output. Reseating and measuring again may get closer." else "The correction is saved and active. Measuring again may get closer.", MusicMateDesignTokens.Brand.GoldAmber)
+        false -> Verdict("Off by up to %.1f dB".format(worst), if (headphone) "The correction is saved for this output. Reseating and measuring again may get closer." else "The correction is saved. Check again at the original centre spot to confirm the difference.", MusicMateDesignTokens.Brand.GoldAmber)
         null -> Verdict("Not checked", (if (step.checkSkipped) "The check sweep was skipped." else "The check sweep could not be measured.") +
             if (headphone) " The correction is saved for this output." else " The correction is saved and active.", MusicMateDesignTokens.Brand.GoldAmber)
+    }
+    step.checkProblem?.let { Notice(it) }
+    if (step.retry != null) {
+        Small(if (headphone) "Keep the last seating and volume. Only the check will repeat."
+            else "Return to the centre spot at ear height and keep the same volume. Only the check will repeat.")
     }
     NoiseNotice(profile.excludedBandsHz)
     Spacer(Modifier.height(16.dp))
@@ -542,7 +630,7 @@ private fun ResponseGraph(fit: FitResult) {
                 .clip(RoundedCornerShape(12.dp))
                 .background(MusicMateDesignTokens.Surfaces.Surface)
                 .border(1.dp, MusicMateDesignTokens.Surfaces.BorderSubtle, RoundedCornerShape(12.dp))
-                .semantics { contentDescription = "Frequency response: measured, target and corrected" + if (fit.excludedBandsHz.isEmpty()) "" else "; gaps mark frequencies obscured by noise" }
+                .semantics { contentDescription = "Frequency response, measured, target and predicted" + if (fit.excludedBandsHz.isEmpty()) "" else "; gaps mark frequencies obscured by noise" }
         ) {
             val plotH = size.height - 18.dp.toPx()
             fun x(hz: Double) = (ln(hz / 20.0) / ln(1_000.0) * size.width).toFloat()
@@ -576,10 +664,10 @@ private fun ResponseGraph(fit: FitResult) {
             curve(fit.predictedDb, Predicted)
         }
         Spacer(Modifier.height(8.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Legend("Measured", Measured)
             Legend("Target", Target)
-            Legend("Corrected", Predicted)
+            Legend("Predicted", Predicted)
         }
     }
 }

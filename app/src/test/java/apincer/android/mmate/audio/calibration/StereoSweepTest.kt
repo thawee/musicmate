@@ -74,6 +74,16 @@ class StereoSweepTest {
     }
 
     @Test
+    fun noiseWarningNamesTheAffectedSweep() {
+        val random = java.util.Random(71)
+        val noisy = side(0 to 1.0)
+        for (i in noisy.indices) noisy[i] += (random.nextDouble() * 2 - 1) * 0.3
+        val take = StereoSweep(sweep).analyze(analyzer, side(0 to 1.0) + noisy) as Take.Rejected
+        assertEquals(Take.Reason.TOO_QUIET, take.reason)
+        assertTrue(take.detail.startsWith("Right sweep."))
+    }
+
+    @Test
     fun aClippedSideIsReportedAheadOfASilentOne() {
         val clipped = side(0 to 1.0).also { it[lead] = 1.0 }
         assertEquals(Take.Reason.CLIPPED, (StereoSweep(sweep).analyze(analyzer, DoubleArray(half) + clipped) as Take.Rejected).reason)

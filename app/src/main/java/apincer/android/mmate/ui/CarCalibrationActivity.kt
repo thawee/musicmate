@@ -109,6 +109,9 @@ class CarCalibrationActivity : ComponentActivity() {
                     if (wizard.hasUnsavedWork) confirmingExit = true else finish()
                 }
                 BackHandler { leave() }
+                val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+                    wizard.checkMicrophone(granted)
+                }
                 // Nearby devices names the car in Android Auto (CarHandshake): asked once per visit, and
                 // declining it never blocks calibration; only the mic is required
                 val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted ->
@@ -130,6 +133,14 @@ class CarCalibrationActivity : ComponentActivity() {
                 }
                 CarCalibrationScreen(
                     step = step,
+                    progress = wizard.progress,
+                    micReadiness = wizard.micReadiness,
+                    onCheckMic = {
+                        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                            wizard.checkMicrophone(true)
+                        } else micPermission.launch(Manifest.permission.RECORD_AUDIO)
+                    },
+                    onStopMic = wizard::stopMicCheck,
                     unprocessedMic = wizard.unprocessedMic,
                     onStart = { withMic {
                         try {
@@ -168,6 +179,11 @@ class CarCalibrationActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    override fun onPause() {
+        wizard.stopMicCheck()
+        super.onPause()
     }
 
     override fun onDestroy() {

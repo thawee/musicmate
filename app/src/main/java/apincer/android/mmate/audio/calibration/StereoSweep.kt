@@ -50,7 +50,11 @@ class StereoSweep(private val sweep: LogSweep) {
             right is Take.Accepted && silent(left) -> right
             // A clipped or noisy side needs other advice than a silent one, so it speaks first
             else -> listOf(left, right).filterIsInstance<Take.Rejected>().let { rejected ->
-                rejected.firstOrNull { it.reason != Take.Reason.NO_RESPONSE } ?: rejected.first()
+                val issue = rejected.firstOrNull { it.reason != Take.Reason.NO_RESPONSE } ?: rejected.first()
+                if (issue.reason == Take.Reason.TOO_QUIET) {
+                    val side = if (issue === left) "Left" else "Right"
+                    Take.Rejected(issue.reason, "$side sweep. ${issue.detail}")
+                } else issue
             }
         }
     }

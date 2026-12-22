@@ -27,10 +27,13 @@ class HeadphoneMicrophoneUiTest {
             }
         }
         composeRule.onNodeWithText("Start", useUnmergedTree = true).assertDoesNotExist()
-        composeRule.onNodeWithText("Fixture / coupler name").performScrollTo().performTextInput("IEC coupler")
+        // Set the name without opening the system keyboard over the next two buttons.
+        composeRule.onNodeWithText("Fixture / coupler name").performScrollTo().performTextReplacement("IEC coupler")
         composeRule.onNodeWithText("Import fixture target").performScrollTo().performClick()
+        composeRule.onNodeWithText("My fixture target.csv").assertExists()
         composeRule.onNodeWithText("Start", useUnmergedTree = true).assertDoesNotExist()
         composeRule.onNodeWithText("Confirm fixture and matching target").performScrollTo().performClick()
+        composeRule.onNodeWithText("✓ Fixture and matching target confirmed").assertExists()
         composeRule.onNodeWithText("USB measurement microphone").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("Start").assertIsDisplayed()
     }

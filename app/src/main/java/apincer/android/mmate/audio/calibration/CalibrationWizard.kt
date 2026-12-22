@@ -18,6 +18,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.util.UUID
 
@@ -50,7 +52,11 @@ class CalibrationWizard internal constructor(
     private val micDb get() = micCalibration?.curveDb
     private var fixtureName = "Headphone fixture/coupler"
     val microphones: List<SweepRecorder.Microphone> get() = (recorder as? SweepRecorder)?.microphones.orEmpty()
-    fun selectMicrophone(id: Int) { if (current.value == Step.Checklist) (recorder as? SweepRecorder)?.selectMicrophone(id) }
+    fun selectMicrophone(id: Int) {
+        if (current.value != Step.Checklist) return
+        stopMicCheck()
+        (recorder as? SweepRecorder)?.selectMicrophone(id)
+    }
     fun setTarget(target: RigTarget) { if (current.value == Step.Checklist) rigTarget = target }
     /** Speakers only: a headphone rig target was measured through its own microphone already. */
     fun setMicCalibration(calibration: MicCalibration?) {
@@ -73,17 +79,55 @@ class CalibrationWizard internal constructor(
          * [carName] is the tuned car's or speaker's Bluetooth name, offered as the profile name; [problem] says why saving failed.
          * [target] is what a speaker fit aimed for, null for headphones, which aim for the fixture's target.
          */
-        class Result(val fit: FitResult, val carName: String?, val problem: String? = null, val target: SpeakerTarget? = null,
-                     /** Null for headphones, and for a speaker where only one side made sound. */
-                     val stereo: StereoFit? = null) : Step
+        data class Result(
+            val fit: FitResult, val carName: String?, val problem: String? = null, val target: SpeakerTarget? = null,
+            /** Null for headphones, and for a speaker where only one side made sound. */
+            val stereo: StereoFit? = null,
+            /** While this choice is being fitted, [fit] and [target] still describe the last completed correction. */
+            val pendingTarget: SpeakerTarget? = null
+        ) : Step
         /** The saved correction waits for [check] or [skipCheck]; [measuring] while the check sweep plays. */
         class Verifying(val profile: CarProfile, val fit: FitResult, val measuring: Boolean = false, val stereo: StereoFit? = null) : Step
         /** [partialCheck] when the check sweep compared fewer frequencies than the fit corrected. */
-        class Done(val profile: CarProfile, val checkSkipped: Boolean = false, val partialCheck: Boolean = false) : Step
+        data class Done(val profile: CarProfile, val checkSkipped: Boolean = false, val partialCheck: Boolean = false,
+                        val retry: Verifying? = null, val checkProblem: String? = null) : Step
     }
 
     private val current = MutableStateFlow<Step>(Step.Checklist)
     val step: StateFlow<Step> = current
+    private val recorded = (recorder as? SweepRecorder)?.progress ?: MutableStateFlow<SweepRecorder.Progress?>(null)
+    val progress: StateFlow<SweepRecorder.Progress?> = recorded
+
+    private val readiness = MutableStateFlow(MicReadiness.IDLE)
+    val micReadiness: StateFlow<MicReadiness> = readiness
+    private var micCheck: Job? = null
+    // Cancellation may arrive during a blocking read. Wait for release before opening another input.
+    private val input = Mutex()
+
+    fun checkMicrophone(granted: Boolean) {
+        if (current.value != Step.Checklist || output != CalibrationOutput.SPEAKER) return
+        stopMicCheck()
+        if (!granted) {
+            readiness.value = MicReadiness.DENIED
+            return
+        }
+        readiness.value = MicReadiness.LISTENING
+        micCheck = scope.launch {
+            input.withLock {
+                attempt("Microphone check") {
+                    @Suppress("MissingPermission")
+                    recorder.monitor().collect { readiness.value = it }
+                }
+                if (isActive) readiness.value = MicReadiness.UNAVAILABLE
+            }
+        }
+    }
+
+    fun stopMicCheck() {
+        micCheck?.cancel()
+        micCheck = null
+        readiness.value = MicReadiness.IDLE
+    }
 
     /** False when the phone records through its voice path, which makes the result approximate. */
     val unprocessedMic: Boolean get() = recorder.unprocessed
@@ -98,6 +142,7 @@ class CalibrationWizard internal constructor(
         }
 
     fun begin() {
+        stopMicCheck()
         if (output == CalibrationOutput.SPEAKER) {
             endpoint = attempt("Output route") { HeadphoneEndpoint.current(app) }
             require(endpoint == null || endpoint?.supports(CalibrationOutput.SPEAKER) == true) { "Connect a speaker before starting calibration." }
@@ -113,14 +158,17 @@ class CalibrationWizard internal constructor(
     fun measure() {
         val position = current.value as? Step.Position ?: return
         if (position.measuring) return
+        recorded.value = null
         current.value = position.copy(measuring = true, problem = null)
         scope.launch {
             val take = withContext(Dispatchers.Default) {
                 if (endpoint != null && HeadphoneEndpoint.current(app)?.key != endpoint?.key)
                     return@withContext Take.Rejected(Take.Reason.CAPTURE, "Output changed. Restart calibration with the same playback output.")
                 val stereo = stereoSweep
-                val capture = attempt("Take") {
-                    if (stereo == null) recorder.capture(sweep.toPcm16()) { !isActive } else recorder.capture(stereo.pcm(), 2) { !isActive }
+                val capture = input.withLock {
+                    attempt("Take") {
+                        if (stereo == null) recorder.capture(sweep.toPcm16()) { !isActive } else recorder.capture(stereo.pcm(), 2) { !isActive }
+                    }
                 } ?: return@withContext Take.Rejected(Take.Reason.CAPTURE, MIC_FAILED)
                 capture.problem?.let { Take.Rejected(Take.Reason.CAPTURE, it) }
                     ?: stereo?.analyze(analyzer, capture.recording, micDb) ?: analyzer.analyze(capture.recording, micDb)
@@ -189,14 +237,18 @@ class CalibrationWizard internal constructor(
     /** Refits the same takes for [target], replacing a refit still running. Speakers only. */
     fun chooseTarget(target: SpeakerTarget) {
         val result = current.value as? Step.Result ?: return
-        if (saving || result.target == null) return
-        // Cancel first: tapping back to the shown target must also undo a refit still running
+        if (saving || result.target == null || (result.pendingTarget ?: result.target) == target) return
         refit?.cancel()
-        if (result.target == target) return
+        if (result.target == target) {
+            current.value = result.copy(pendingTarget = null)
+            return
+        }
+        val pending = result.copy(problem = null, pendingTarget = target)
+        current.value = pending
         refit = scope.launch {
             val fitted = attempt("Refit") { withContext(Dispatchers.Default) { fitTakes(target.curve) } }
-            if (!saving && current.value === result) current.value =
-                if (fitted == null) Step.Result(result.fit, result.carName, REFIT_FAILED, result.target, result.stereo)
+            if (current.value === pending) current.value =
+                if (fitted == null) pending.copy(problem = REFIT_FAILED, pendingTarget = null)
                 else Step.Result(fitted.fit, result.carName, null, target, fitted.stereo)
         }
     }
@@ -204,7 +256,7 @@ class CalibrationWizard internal constructor(
     /** Saves the profile and makes it the active correction; the check sweep waits for [check]. */
     fun save(name: String) {
         val result = current.value as? Step.Result ?: return
-        if (saving) return
+        if (saving || result.pendingTarget != null) return
         saving = true
         refit?.cancel()
         scope.launch {
@@ -268,58 +320,82 @@ class CalibrationWizard internal constructor(
     /** Measures once more at the reference spot, through the saved correction. */
     @RequiresPermission(Manifest.permission.RECORD_AUDIO)
     fun check() {
-        val waiting = current.value as? Step.Verifying ?: return
+        val step = current.value
+        val previous = step as? Step.Done
+        val waiting = step as? Step.Verifying ?: previous?.retry ?: return
         if (waiting.measuring) return
+        recorded.value = null
         current.value = Step.Verifying(waiting.profile, waiting.fit, measuring = true, stereo = waiting.stereo)
-        val fit = waiting.fit
-        // The centre spot for a speaker; a headphone fixture is still on its last seating
+        // Keep the original reference and fit for retries, including the two independent sides.
         val original = if (output == CalibrationOutput.HEADPHONE) measurements.takes.last() else measurements.takes.first()
         scope.launch {
-            // A check sweep that cannot run leaves the saved correction unverified
-            val verdict = attempt("Check sweep") {
+            val stereo = waiting.stereo
+            val (take, verdict) = attempt("Check sweep") {
                 withContext(Dispatchers.Default) {
-                    if (endpoint != null && HeadphoneEndpoint.current(app)?.key != endpoint?.key) return@withContext null
-                    val stereo = waiting.stereo
-                    val sides = original.sides
-                    if (stereo != null && sides != null) return@withContext checkSides(stereo, fit, sides) { !isActive }
-                    val chain = DspChain(fit.bands, sweep.sampleRate, 1)
-                    val frame = DoubleArray(1)
-                    val corrected = DoubleArray(sweep.length) {
-                        frame[0] = sweep.samples[it]
-                        chain.process(frame)
-                        frame[0]
+                    val take = recordCheck(waiting) { !isActive }
+                    val verdict = when {
+                        take !is Take.Accepted -> null
+                        stereo == null -> PeqFitter.verify(waiting.fit, original, take)
+                        original.sides == null || take.sides == null -> null
+                        else -> {
+                            val gapMs = (take.sides.right.arrivalSeconds - take.sides.left.arrivalSeconds) * 1_000
+                            Log.i(TAG, "check: right side arrives %.2f ms after the left".format(gapMs))
+                            stereo.verify(original.sides, take.sides)
+                        }
                     }
-                    val capture = recorder.capture(sweep.toPcm16(corrected)) { !isActive }
-                    val take = if (capture.problem == null) analyzer.analyze(capture.recording, micDb) else null
-                    (take as? Take.Accepted)?.let { PeqFitter.verify(fit, original, it) }
+                    take to verdict
                 }
+            } ?: (Take.Rejected(Take.Reason.CAPTURE, MIC_FAILED) to null)
+            if (verdict == null) {
+                // An interrupted retry must not erase the previous measured result.
+                val problem = when {
+                    take is Take.Rejected -> takeGuidance.advice(take)
+                    stereo != null && (take as? Take.Accepted)?.sides == null -> "Only one side was heard. Check that both speakers play."
+                    else -> "Too few frequencies were clear. Reduce background noise and check again."
+                }
+                finish((previous ?: Step.Done(waiting.profile, retry = waiting)).copy(checkProblem = problem))
+                return@launch
             }
-            val checked = waiting.profile.copy(verified = verdict?.passed, worstDeviationDb = verdict?.worstDeviationDb)
+            takeGuidance.reset()
+            val checked = waiting.profile.copy(verified = verdict.passed, worstDeviationDb = verdict.worstDeviationDb)
             if (output == CalibrationOutput.SPEAKER) attempt("Saving the check") { withContext(Dispatchers.IO) { CarDspPreferences.profiles(app).save(checked) } }
-            finish(checked, checkSkipped = false, partialCheck = verdict?.partial == true)
+            finish(Step.Done(checked, partialCheck = verdict.partial, retry = waiting.takeIf { !verdict.passed || verdict.partial }))
         }
     }
 
-    /** Plays both sides through the chain playback uses for two-channel tracks, delay and balance included. */
+    /** Replay the saved correction, including stereo delay and balance, without touching music playback. */
     @RequiresPermission(Manifest.permission.RECORD_AUDIO)
-    private fun checkSides(stereo: StereoFit, fit: FitResult, original: Sides, cancelled: () -> Boolean): Verdict? {
-        val chain = DspChain.of(stereo.correction.settings(fit.bands), sweep.sampleRate, 2)
-        val capture = recorder.capture(requireNotNull(stereoSweep).pcm { chain.process(it) }, 2, cancelled)
-        if (capture.problem != null) return null
-        val corrected = (requireNotNull(stereoSweep).analyze(analyzer, capture.recording, micDb) as? Take.Accepted)?.sides ?: return null
-        val gapMs = (corrected.right.arrivalSeconds - corrected.left.arrivalSeconds) * 1_000
-        Log.i(TAG, "check: right side arrives %.2f ms after the left".format(gapMs))
-        return stereo.verify(original, corrected)
+    private fun recordCheck(waiting: Step.Verifying, cancelled: () -> Boolean): Take {
+        if (endpoint != null && HeadphoneEndpoint.current(app)?.key != endpoint?.key) {
+            return Take.Rejected(Take.Reason.CAPTURE, "Reconnect the original playback output before checking again.")
+        }
+        val stereo = waiting.stereo
+        val capture = if (stereo != null) {
+            val chain = DspChain.of(stereo.correction.settings(waiting.fit.bands), sweep.sampleRate, 2)
+            recorder.capture(requireNotNull(stereoSweep).pcm { chain.process(it) }, 2, cancelled)
+        } else {
+            val chain = DspChain(waiting.fit.bands, sweep.sampleRate, 1)
+            val frame = DoubleArray(1)
+            val corrected = DoubleArray(sweep.length) {
+                frame[0] = sweep.samples[it]
+                chain.process(frame)
+                frame[0]
+            }
+            recorder.capture(sweep.toPcm16(corrected), cancelled = cancelled)
+        }
+        capture.problem?.let { return Take.Rejected(Take.Reason.CAPTURE, it) }
+        return if (stereo != null) requireNotNull(stereoSweep).analyze(analyzer, capture.recording, micDb)
+        else analyzer.analyze(capture.recording, micDb)
     }
 
     /** Leaves the saved correction "Not checked". */
     fun skipCheck() {
         val waiting = current.value as? Step.Verifying ?: return
-        if (!waiting.measuring) finish(waiting.profile, checkSkipped = true)
+        if (!waiting.measuring) finish(Step.Done(waiting.profile, checkSkipped = true))
     }
 
-    private fun finish(profile: CarProfile, checkSkipped: Boolean, partialCheck: Boolean = false) {
-        current.value = Step.Done(profile, checkSkipped, partialCheck)
+    private fun finish(done: Step.Done) {
+        current.value = done
         saving = false
     }
 

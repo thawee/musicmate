@@ -11,13 +11,20 @@ import io.mockk.mockkObject
 import io.mockk.mockkStatic
 import io.mockk.runs
 import io.mockk.unmockkAll
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.plus
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -63,6 +70,58 @@ class CalibrationWizardFailureTest {
     }
 
     @Test
+    fun microphoneCheckHandlesDenialFailureRetryAndMicChange() = runBlocking {
+        val wizard = wizard(temporary.root)
+        wizard.checkMicrophone(false)
+        assertEquals(MicReadiness.DENIED, wizard.micReadiness.value)
+        io.mockk.verify(exactly = 0) { recorder.monitor() }
+        every { recorder.monitor() } throws IllegalStateException("Input busy")
+        wizard.checkMicrophone(true)
+        withTimeout(5_000) { wizard.micReadiness.first { it == MicReadiness.UNAVAILABLE } }
+        every { recorder.monitor() } returns flow { emit(MicReadiness.READY); awaitCancellation() }
+        wizard.checkMicrophone(true)
+        withTimeout(5_000) { wizard.micReadiness.first { it == MicReadiness.READY } }
+        wizard.selectMicrophone(123)
+        assertEquals(MicReadiness.IDLE, wizard.micReadiness.value)
+        assertTrue(crashes.isEmpty())
+    }
+
+    @Test
+    fun startingInNoiseWaitsForThePreviewToReleaseItsMicrophone() = runBlocking {
+        val stopping = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val released = CompletableDeferred<Unit>()
+        every { recorder.monitor() } returns flow {
+            try {
+                emit(MicReadiness.NOISY)
+                awaitCancellation()
+            } finally {
+                stopping.complete(Unit)
+                withContext(NonCancellable) { withTimeout(5_000) { release.await() } }
+                released.complete(Unit)
+            }
+        }
+        every { recorder.capture(any(), any(), any()) } answers {
+            assertTrue(released.isCompleted)
+            SweepRecorder.Capture(DoubleArray(0), "Sweep started")
+        }
+        val wizard = wizard(temporary.root)
+        wizard.checkMicrophone(true)
+        withTimeout(5_000) { wizard.micReadiness.first { it == MicReadiness.NOISY } }
+        wizard.begin()
+        wizard.measure()
+        withTimeout(5_000) { stopping.await() }
+        assertEquals(MicReadiness.IDLE, wizard.micReadiness.value)
+        io.mockk.verify(exactly = 0) { recorder.capture(any(), any(), any()) }
+        release.complete(Unit)
+        val spot = await(wizard) { it is CalibrationWizard.Step.Position && !it.measuring }
+        assertEquals("Sweep started", (spot as CalibrationWizard.Step.Position).problem)
+        wizard.checkMicrophone(true)
+        io.mockk.verify(exactly = 1) { recorder.monitor() }
+        assertTrue(crashes.isEmpty())
+    }
+
+    @Test
     fun aMicrophoneFailureBecomesARetryableProblem() {
         every { recorder.capture(any(), any(), any()) } throws IllegalStateException("startRecording() called on an uninitialized AudioRecord")
         val wizard = wizard(temporary.root)
@@ -103,11 +162,14 @@ class CalibrationWizardFailureTest {
     }
 
     @Test
-    fun aFailedCheckSweepStillFinishesWithTheSavedCorrection() {
+    fun aFailedCheckKeepsTheProfileAndCanRetryJustTheCheck() {
         var calls = 0
         every { recorder.capture(any(), any(), any()) } answers {
-            if (++calls > CalibrationWizard.POSITIONS.size) throw UnsupportedOperationException("Cannot create AudioRecord")
-            cleanCapture()
+            when (++calls) {
+                CalibrationWizard.POSITIONS.size + 1 -> throw UnsupportedOperationException("Cannot create AudioRecord")
+                CalibrationWizard.POSITIONS.size + 2 -> SweepRecorder.Capture(DoubleArray(0), "Reconnect the microphone")
+                else -> room(firstArg(), secondArg())
+            }
         }
         val wizard = wizard(temporary.root)
         measureAllSpots(wizard)
@@ -118,7 +180,53 @@ class CalibrationWizardFailureTest {
         assertEquals(null, done.profile.verified)
         assertFalse(done.checkSkipped)
         assertEquals(listOf(done.profile.id), CarProfileStore(File(temporary.root, "car_profiles")).list().map { it.id })
+        wizard.check()
+        val retry = await(wizard) { it is CalibrationWizard.Step.Done } as CalibrationWizard.Step.Done
+        assertEquals(null, retry.profile.verified)
+        assertEquals("Reconnect the microphone", retry.checkProblem)
+        assertEquals(CalibrationWizard.POSITIONS.size + 2, calls)
+        wizard.check()
+        val checked = await(wizard) { it is CalibrationWizard.Step.Done } as CalibrationWizard.Step.Done
+        assertEquals(true, checked.profile.verified)
+        val saved = CarProfileStore(File(temporary.root, "car_profiles")).list().single()
+        assertEquals(done.profile.id, saved.id)
+        assertEquals(true, saved.verified)
+        wizard.check()
+        assertEquals(CalibrationWizard.POSITIONS.size + 3, calls)
         assertEquals(emptyList<Throwable>(), crashes)
+    }
+
+    @Test
+    fun anInterruptedRetryPreservesTheLastMeasuredDeviation() {
+        var calls = 0
+        every { recorder.capture(any(), any(), any()) } answers {
+            val capture = room(firstArg(), secondArg())
+            when (++calls) {
+                CalibrationWizard.POSITIONS.size + 1 -> {
+                    // A new reflection at 0.5 ms puts a notch near 1 kHz in the check alone.
+                    val samples = capture.recording
+                    for (i in samples.lastIndex downTo 24) samples[i] = 0.5 * samples[i] + 0.4 * samples[i - 24]
+                    capture
+                }
+                CalibrationWizard.POSITIONS.size + 2 -> SweepRecorder.Capture(DoubleArray(0), "Interrupted")
+                else -> capture
+            }
+        }
+        val wizard = wizard(temporary.root)
+        measureAllSpots(wizard)
+        wizard.save("Car")
+        await(wizard) { it is CalibrationWizard.Step.Verifying }
+        wizard.check()
+        val failed = await(wizard) { it is CalibrationWizard.Step.Done } as CalibrationWizard.Step.Done
+        assertEquals(false, failed.profile.verified)
+        assertTrue(requireNotNull(failed.profile.worstDeviationDb) > 3.0)
+        wizard.check()
+        val retry = await(wizard) { it is CalibrationWizard.Step.Done } as CalibrationWizard.Step.Done
+        assertEquals("Interrupted", retry.checkProblem)
+        assertEquals(failed.profile, retry.profile)
+        val saved = CarProfileStore(File(temporary.root, "car_profiles")).list().single()
+        assertEquals(false, saved.verified)
+        assertEquals(failed.profile.worstDeviationDb, saved.worstDeviationDb)
     }
 
     @Test
@@ -183,6 +291,27 @@ class CalibrationWizardFailureTest {
         wizard.save("Car")
         await(wizard) { it is CalibrationWizard.Step.Verifying }
         assertEquals(SpeakerTarget.FLAT.id, CarProfileStore(File(temporary.root, "car_profiles")).list().single().targetId)
+    }
+
+    @Test
+    fun savingDuringATargetChangeCannotStoreTheOldCorrection() {
+        every { recorder.capture(any(), any(), any()) } returns cleanCapture()
+        val ui = Dispatchers.Default.limitedParallelism(1)
+        val wizard = CalibrationWizard(context(temporary.root), scope + ui, recorder)
+        measureAllSpots(wizard)
+        // Both taps arrive on the same UI turn, before the refit can finish.
+        runBlocking(ui) {
+            wizard.chooseTarget(SpeakerTarget.ROOM)
+            wizard.save("Too soon")
+        }
+        val next = await(wizard) { it !is CalibrationWizard.Step.Result || it.target == SpeakerTarget.ROOM }
+        assertTrue(next is CalibrationWizard.Step.Result)
+        assertTrue(CarProfileStore(File(temporary.root, "car_profiles")).list().isEmpty())
+        wizard.save("Ready")
+        await(wizard) { it is CalibrationWizard.Step.Verifying }
+        val saved = CarProfileStore(File(temporary.root, "car_profiles")).list().single()
+        assertEquals("Ready", saved.name)
+        assertEquals(SpeakerTarget.ROOM.id, saved.targetId)
     }
 
     @Test

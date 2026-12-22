@@ -1276,3 +1276,39 @@ Findings and evidence are in the scratchpad report `engagement-musicmate-2026-12
 - [x] The mini player has no menu, so Now Playing gets a visible "Show playing song in list" button next to Song details, the same as the long press on the mini player.
 - [x] 55 hard-coded toasts moved to strings.xml with 14 plurals, and the missing-microphone message is no longer wrapped as a file error.
 - [x] Unit tests, emulator checks, review, then release 3.40.6.
+
+## In-car microphone measurement review (2026-12-22)
+- [x] Trace playback, microphone selection, analysis and error reporting. Check project history and available device evidence.
+- [x] Reproduce likely car failures in focused tests and correct confirmed defects.
+- [x] Verify affected paths and diff against main. Report findings, retry steps and remaining device checks.
+- Discard 2 seconds of setup audio before the quiet lead. Report all-zero microphone input and incomplete playback separately. The existing clipping and noise criteria still apply.
+- Both Play and GitHub debug suites passed, 516 tests each including 93 calibration tests. Evidence in `out/validation/car-mic-review/full.log`. Only the emulator was connected. The original in-car error and physical routing remain unconfirmed.
+
+## In-car frequency and noise warning (2026-12-22)
+- [x] Confirm the retry condition and reproduce it with known signals.
+- [x] Check whether a narrower, reliable speaker correction can avoid retries without weakening noise or clipping checks. Improve the warning.
+- [x] Verify with regression tests and review the changes against main.
+- Simulated tones at 500, 630, 794 and 1,000 Hz reproduced the old warning at 1,000 Hz with a 13 dB margin. Count overlapping exclusions once within the existing maximum protected width. Keep the 20 dB threshold and clipping checks. Repeated failures now prompt an output check.
+- Play and GitHub debug each passed 518 unit tests including 95 calibration tests. All 7 CalibrationNoiseUiTest cases passed on emulator-5554, including the large-text retry. Evidence in `out/validation/car-mic-review/noise-full.log` and `noise-ui.log`. Physical car input and output still need confirmation.
+
+## Easier in-car calibration with reliable tuning (2026-12-22)
+- [x] Review where users lose time, how corrections are checked and what previous work ruled out.
+- [x] Improve guidance and recovery without lowering measurement or EQ quality thresholds.
+- [x] Test the user flow, sound correction safeguards and scoped diff against main.
+- Follow real microphone progress through the quiet gap, label the noisy sweep and explain retained spots. Allow a check-only retry on the same profile for interrupted, partial or failed verification. Preserve earlier verdicts across an interruption. The five positions, fit limits and ±3 dB verification tolerance remain unchanged.
+- Play and GitHub debug each passed 521 unit tests including 98 calibration tests. All 9 calibration UI tests passed on emulator-5554. Scoped diff against main checked. Evidence in `out/validation/car-mic-review/guided-final.log` and `guided-ui-final.log`. Actual car playback and microphone performance remain unverified.
+
+## Calibration screen usability (2026-12-22)
+- [x] Inspect the current screens, tests and history for remaining usability problems.
+- [x] Reproduce and prevent an immediate save from cancelling a target change and saving the previous EQ.
+- [x] Simplify the most useful interaction and improve accessibility without changing the sound processing.
+- [x] Check the revised flow on the emulator, run relevant tests and review the scoped diff against main.
+- An immediate save reached verification with the old tuning before the fix. The wizard now blocks that save and keeps the edited name while the chosen target updates. Setup has three steps. The speaker response graph opens on request and warnings stay outside it.
+- Both debug variants passed 522 tests each, including 99 calibration tests. The emulator passed 11 calibration screen tests and 2 headphone setup tests, including coverage at 300 dp and 160% font scale. Scoped diff against main checked. Logs in `out/validation/car-mic-review/ux-{repro,refit,ui,full}.log`. No in-car test.
+
+## Live microphone readiness (2026-12-22)
+- [x] Review microphone routing, permissions, history and lifecycle requirements.
+- [x] Implement a live ambient check with actionable states and safe handoff to the sweeps.
+- [x] Reproduce the combined UI failure with the fixture keyboard open. Set fixture text without the keyboard animation, verify import and confirmation, and retain the original Start assertions. The 16 tests passed together. No headphone behavior changed.
+- [x] Exercise permission and microphone states, verify both variants and inspect the scoped diff against main.
+- Play and GitHub debug each passed 526 unit tests, including 103 calibration tests. All 16 emulator checks passed twice. Android recorded 1.25 s of microphone access in the last run and reported no ongoing use. Evidence in `out/validation/car-mic-review/mic-{input-ui,final-ui,final-full}.log`. The preview levels are advisory and have not been tested in a car.

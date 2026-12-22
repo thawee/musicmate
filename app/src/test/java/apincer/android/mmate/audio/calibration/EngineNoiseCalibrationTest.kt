@@ -69,7 +69,7 @@ class EngineNoiseCalibrationTest {
         val session = MeasurementSession()
         val accepted = listOf(take(125.0), take(315.0), take(1_000.0))
         for (position in accepted) assertTrue(session.add(position))
-        assertFalse("A fourth distinct noisy band must require a retry", session.add(take(3_150.0)))
+        assertFalse("A fourth isolated noisy band must require a retry", session.add(take(3_150.0)))
         assertEquals(accepted, session.takes)
         assertTrue("A clean retry must preserve earlier spots and let measurement continue", session.add(take(null)))
         assertEquals(4, session.takes.size)
@@ -83,6 +83,35 @@ class EngineNoiseCalibrationTest {
         val recording = DoubleArray((sweep.sampleRate * 13.5).toInt())
         addTone(recording, 160.0, 0.3)
         assertTrue(analyzer.analyze(recording) is Take.Rejected)
+    }
+
+    @Test
+    fun adjacentMidrangeBandsCanShareTheSameProtectedRangeAcrossSpots() {
+        val midrange = listOf(500.0, 630.0, 793.7, 1000.0)
+        fun noisy(tones: List<Double>): Take {
+            val samples = recording()
+            tones.forEach { addTone(samples, it, 0.08) }
+            return analyzer.analyze(samples)
+        }
+        val take = noisy(midrange)
+        assertTrue("Overlapping noise regions should fit: ${(take as? Take.Rejected)?.detail}", take is Take.Accepted)
+        val session = MeasurementSession()
+        assertTrue(session.add(noisy(midrange.take(2)) as Take.Accepted))
+        assertTrue(session.add(noisy(midrange.takeLast(2)) as Take.Accepted))
+        assertTrue(session.add(take as Take.Accepted))
+        val excluded = TakeAnalyzer.unreliableBands(session.takes)
+        assertEquals(4, excluded.size)
+        val fit = PeqFitter.fit(take.responseDb, excludedBandsHz = excluded)
+        val correction = PeqFitter.response(fit.bands)
+        FrequencyGrid.HZ.forEachIndexed { i, hz ->
+            if (PeqFitter.isExcluded(hz, excluded)) assertTrue(kotlin.math.abs(correction[i]) <= 1.0)
+        }
+        assertFalse(session.add(noisy(listOf(396.85)) as Take.Accepted))
+        assertEquals(3, session.takes.size)
+        val broader = noisy(midrange + 396.85) as Take.Rejected
+        assertEquals(Take.Reason.TOO_QUIET, broader.reason)
+        assertTrue(broader.detail.contains("20 dB"))
+        assertTrue(broader.detail.contains("5 bands"))
     }
 
     @Test

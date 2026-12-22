@@ -4,6 +4,7 @@ import apincer.android.mmate.audio.dsp.Biquad
 import apincer.android.mmate.audio.dsp.PeqBand
 import kotlin.math.abs
 import kotlin.math.ln
+import kotlin.math.log2
 import kotlin.math.max
 import kotlin.math.pow
 import kotlin.math.sinh
@@ -198,11 +199,22 @@ object PeqFitter {
         return DoubleArray(grid.size) { g -> filters.sumOf { it.magnitudeDb(grid[g], SAMPLE_RATE) } }
     }
 
-    /** A third-octave band plus its smoothing margin occupies a quarter octave on either side. */
+    // A third-octave band plus its smoothing margin occupies a quarter octave on either side.
+    private const val EXCLUSION_RADIUS_OCTAVES = 0.25
+    private const val MAX_EXCLUDED_OCTAVES = 1.5 // Three non-overlapping exclusions.
+
+    /** Neighbouring exclusions only add the part not already covered by the previous one. */
+    internal fun exclusionsFit(centresHz: List<Double>): Boolean {
+        if (centresHz.isEmpty()) return true
+        val width = 2 * EXCLUSION_RADIUS_OCTAVES
+        val covered = width + centresHz.sorted().zipWithNext { low, high -> minOf(width, log2(high / low)) }.sum()
+        return covered <= MAX_EXCLUDED_OCTAVES + 1e-12
+    }
+
     @JvmStatic
     fun isExcluded(frequencyHz: Double, excludedBandsHz: List<Double>): Boolean =
         frequencyHz > 0.0 && excludedBandsHz.any { centre ->
-            centre > 0.0 && abs(ln(frequencyHz / centre) / ln(2.0)) <= 0.25 + 1e-12
+            centre > 0.0 && abs(log2(frequencyHz / centre)) <= EXCLUSION_RADIUS_OCTAVES + 1e-12
         }
 
     /** Aligns over reliable 200 Hz-2 kHz points, or the remaining fit range if all are masked. */

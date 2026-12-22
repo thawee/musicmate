@@ -11,8 +11,16 @@ import android.media.AudioRecord
 import android.media.AudioTrack
 import android.media.MediaRecorder
 import android.media.audiofx.AudioEffect
+import android.util.Log
 import androidx.annotation.RequiresPermission
 import apincer.android.mmate.utils.AudioOutputHelper
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
 import kotlin.math.max
 
 /** What the calibration wizard needs from a recorder. */
@@ -20,6 +28,9 @@ interface SweepCapture {
     /** True when the phone offers a mic path without noise suppression or gain control. */
     val unprocessed: Boolean
     val micSource: String
+
+    @RequiresPermission(Manifest.permission.RECORD_AUDIO)
+    fun monitor(): Flow<MicReadiness>
 
     /**
      * Plays [pcm], interleaved over [channels], and records from [SweepRecorder.LEAD_SECONDS] before it to
@@ -50,8 +61,34 @@ class SweepRecorder(context: Context) : SweepCapture {
     fun selectMicrophone(id: Int) { requestedMicId = id }
     fun beginSession() { capturedRoute = null }
 
+    /** The microphone clock includes preparation and the quiet tail after playback. */
+    class Progress(read: Int, total: Int, stereo: Boolean) {
+        enum class Phase { PREPARE, LEFT, RIGHT, MONO, ANALYSE }
+        val fraction = read.toFloat() / total
+        val secondsLeft = (total - read + RATE - 1) / RATE
+        val phase = when {
+            read >= total -> Phase.ANALYSE
+            read < SETTLE_SAMPLES -> Phase.PREPARE
+            !stereo -> Phase.MONO
+            read - SETTLE_SAMPLES < TOTAL_SECONDS * RATE -> Phase.LEFT
+            else -> Phase.RIGHT
+        }
+    }
+
+    internal val progress = MutableStateFlow<Progress?>(null)
+
     /** [problem] is set when the take must be thrown away whatever it sounds like; it is advice shown as is. */
-    class Capture(val recording: DoubleArray, val problem: String?)
+    class Capture(val recording: DoubleArray, problem: String?) {
+        internal constructor(samples: FloatArray) : this(
+            DoubleArray(samples.size - SETTLE_SAMPLES) { samples[SETTLE_SAMPLES + it].toDouble() }, null
+        )
+
+        val problem = when {
+            problem != null -> problem
+            recording.all { it == 0.0 } -> "The microphone returned only silence. Check microphone access, close calls or voice assistants and try again."
+            else -> null
+        }
+    }
 
     override val unprocessed: Boolean =
         audioManager.getProperty(AudioManager.PROPERTY_SUPPORT_AUDIO_SOURCE_UNPROCESSED) == "true"
@@ -59,26 +96,76 @@ class SweepRecorder(context: Context) : SweepCapture {
     override val micSource: String get() = (if (unprocessed) "UNPROCESSED" else "VOICE_RECOGNITION") +
         (microphones.firstOrNull { it.id == requestedMicId }?.let { "; ${it.name.take(160)}" } ?: "")
 
+    /** The preview and the sweeps must use the same source, format and microphone selection. */
     @RequiresPermission(Manifest.permission.RECORD_AUDIO)
-    override fun capture(pcm: ShortArray, channels: Int, cancelled: () -> Boolean): Capture {
-        SimulatedRoom.capture(appContext, pcm, channels)?.let { return it }
-        val lead = (RATE * LEAD_SECONDS).toInt()
-        val total = lead + pcm.size / channels + (RATE * TAIL_SECONDS).toInt()
-        val layout = if (channels == 2) AudioFormat.CHANNEL_OUT_STEREO else AudioFormat.CHANNEL_OUT_MONO
-        val recording = FloatArray(total)
+    private fun openInput(id: Int?): Pair<AudioRecord, Int>? {
+        val requested = audioManager.getDevices(AudioManager.GET_DEVICES_INPUTS)
+            .firstOrNull { if (id == null) it.type == AudioDeviceInfo.TYPE_BUILTIN_MIC else it.id == id }
+            ?: return null
         val record = AudioRecord.Builder()
             .setAudioSource(if (unprocessed) MediaRecorder.AudioSource.UNPROCESSED else MediaRecorder.AudioSource.VOICE_RECOGNITION)
             .setAudioFormat(AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_FLOAT)
                 .setSampleRate(RATE).setChannelMask(AudioFormat.CHANNEL_IN_MONO).build())
             .setBufferSizeInBytes(max(AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_FLOAT) * 4, RATE * 4))
             .build()
-        val requested = audioManager.getDevices(AudioManager.GET_DEVICES_INPUTS)
-            .firstOrNull { if (requestedMicId == null) it.type == AudioDeviceInfo.TYPE_BUILTIN_MIC else it.id == requestedMicId }
-        if (requested == null || !record.setPreferredDevice(requested)) {
+        try {
+            if (record.setPreferredDevice(requested)) return record to requested.id
+        } catch (failure: Exception) {
             record.release()
-            return Capture(DoubleArray(0), "The selected microphone is unavailable. Reconnect it and restart calibration.")
+            throw failure
         }
-        requestedMicId = requested.id
+        record.release()
+        return null
+    }
+
+    @RequiresPermission(Manifest.permission.RECORD_AUDIO)
+    override fun monitor(): Flow<MicReadiness> {
+        val selected = requestedMicId
+        return flow {
+            val (record, id) = checkNotNull(openInput(selected)) { "Microphone unavailable" }
+            var effects = emptyList<AudioEffect>()
+            try {
+                effects = disableMicEffects(record.audioSessionId)
+                record.startRecording()
+                val level = AmbientLevel()
+                val samples = FloatArray(RATE / 2)
+                var settling = true
+                while (true) {
+                    var read = 0
+                    while (read < samples.size) {
+                        currentCoroutineContext().ensureActive()
+                        val count = record.read(samples, read, minOf(CHUNK, samples.size - read), AudioRecord.READ_BLOCKING)
+                        check(count > 0) { "Microphone read failed ($count)" }
+                        read += count
+                    }
+                    if (settling) {
+                        settling = false // Ignore the tap and input startup.
+                        continue
+                    }
+                    check(record.routedDevice?.id == id) { "Microphone route changed" }
+                    val status = level.classify(samples)
+                    emit(status)
+                    if (!status.listening) break
+                }
+            } finally {
+                runCatching { record.stop() }
+                effects.forEach { runCatching { it.release() } }
+                record.release()
+            }
+        }.flowOn(Dispatchers.IO)
+    }
+
+    @RequiresPermission(Manifest.permission.RECORD_AUDIO)
+    override fun capture(pcm: ShortArray, channels: Int, cancelled: () -> Boolean): Capture {
+        SimulatedRoom.capture(appContext, pcm, channels)?.let { return it }
+        // Tapping Measure and moving the phone can overload the mic or spoil the ambient sample.
+        val lead = SETTLE_SAMPLES + (RATE * LEAD_SECONDS).toInt()
+        val total = lead + pcm.size / channels + (RATE * TAIL_SECONDS).toInt()
+        val layout = if (channels == 2) AudioFormat.CHANNEL_OUT_STEREO else AudioFormat.CHANNEL_OUT_MONO
+        val recording = FloatArray(total)
+        val (record, micId) = openInput(requestedMicId)
+            ?: return Capture(DoubleArray(0), "The selected microphone is unavailable. Reconnect it and restart calibration.")
+        requestedMicId = micId
         val track = try {
             AudioTrack.Builder()
                 .setAudioAttributes(MEDIA)
@@ -92,12 +179,8 @@ class SweepRecorder(context: Context) : SweepCapture {
             throw failure
         }
         // Streamed from its own thread: a 1 MB static buffer is more than some phones accept
-        val player = Thread({
-            track.play()
-            track.write(pcm, 0, pcm.size, AudioTrack.WRITE_BLOCKING)
-        }, "CarCalibrationSweep")
+        val player = SweepPlayback(track, pcm)
         val focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE).setAudioAttributes(MEDIA).build()
-        var problem: String? = null
         var effects = emptyList<AudioEffect>()
         try {
             effects = disableMicEffects(record.audioSessionId)
@@ -109,14 +192,18 @@ class SweepRecorder(context: Context) : SweepCapture {
             while (read < total) {
                 if (cancelled()) return Capture(DoubleArray(0), "Cancelled")
                 if (read >= lead && player.state == Thread.State.NEW) player.start()
+                player.problem?.let { return Capture(DoubleArray(0), it) }
                 if (read >= lead + RATE) {
-                    problem = routeProblem(record, track)
-                    if (problem != null) return Capture(DoubleArray(0), problem)
+                    routeProblem(record, track)?.let { return Capture(DoubleArray(0), it) }
                 }
-                val count = record.read(recording, read, minOf(CHUNK, total - read), AudioRecord.READ_BLOCKING)
+                val end = if (read < lead) lead else total
+                val count = record.read(recording, read, minOf(CHUNK, end - read), AudioRecord.READ_BLOCKING)
                 if (count <= 0) return Capture(DoubleArray(0), "The microphone stopped delivering sound ($count). Measure again.")
                 read += count
+                progress.value = Progress(read, total, channels == 2)
             }
+            if (player.isAlive) return Capture(DoubleArray(0), PLAYBACK_FAILED)
+            player.problem?.let { return Capture(DoubleArray(0), it) }
         } finally {
             runCatching { track.stop() }
             if (player.isAlive) player.join(1_000)
@@ -126,7 +213,7 @@ class SweepRecorder(context: Context) : SweepCapture {
             record.release()
             audioManager.abandonAudioFocusRequest(focus)
         }
-        return Capture(DoubleArray(total) { recording[it].toDouble() }, problem)
+        return Capture(recording)
     }
 
     /** Reject route changes so every take describes the same microphone and playback output. */
@@ -145,6 +232,8 @@ class SweepRecorder(context: Context) : SweepCapture {
 
     companion object {
         const val RATE = 48_000
+        const val SETTLE_SECONDS = 2
+        private const val SETTLE_SAMPLES = RATE * SETTLE_SECONDS
         const val LEAD_SECONDS = 0.5
         const val TAIL_SECONDS = 3.0
         /** A recording of one 10 s sweep. */
@@ -154,5 +243,23 @@ class SweepRecorder(context: Context) : SweepCapture {
             .setUsage(AudioAttributes.USAGE_MEDIA)
             .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
             .build()
+    }
+}
+
+private const val PLAYBACK_FAILED = "The test sound was interrupted. Check that music plays through the selected output and measure again."
+
+/** A partial stereo write could otherwise pass as a successful measurement of just one side. */
+internal class SweepPlayback(private val track: AudioTrack, private val pcm: ShortArray) : Thread("CarCalibrationSweep") {
+    @Volatile var problem: String? = null
+        private set
+
+    override fun run() {
+        try {
+            track.play()
+            if (track.write(pcm, 0, pcm.size, AudioTrack.WRITE_BLOCKING) != pcm.size) problem = PLAYBACK_FAILED
+        } catch (failure: Exception) {
+            problem = PLAYBACK_FAILED
+            Log.w("CarCalibration", "Sweep playback failed", failure)
+        }
     }
 }

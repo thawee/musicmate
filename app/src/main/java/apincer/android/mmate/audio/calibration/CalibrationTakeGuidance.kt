@@ -11,6 +11,7 @@ internal class CalibrationTakeGuidance {
     }
 
     fun advice(take: Take.Rejected): String {
+        val repeatedNoise = noiseLimited && take.reason == Take.Reason.TOO_QUIET
         when (take.reason) {
             Take.Reason.CLIPPED -> clipped = true
             Take.Reason.TOO_QUIET -> noiseLimited = true
@@ -20,6 +21,10 @@ internal class CalibrationTakeGuidance {
             return "${take.detail}. Recent attempts detected both recording overload and low signal-to-noise. " +
                 "Keep the lower volume setting. Reduce room and handling noise, hold the microphone still " +
                 "and check its placement before retrying."
+        }
+        if (repeatedNoise) {
+            return "${take.detail}. Check that the sweep plays through the selected speakers or headphones at your normal listening level. " +
+                "Stay quiet and hold the microphone still throughout the recording."
         }
         return when (take.reason) {
             Take.Reason.CLIPPED -> "The recording overloaded the microphone. Hold the microphone still and measure again; if it clips again, turn the volume down a little."

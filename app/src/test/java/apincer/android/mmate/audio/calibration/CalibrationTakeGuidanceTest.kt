@@ -17,6 +17,16 @@ class CalibrationTakeGuidanceTest {
     }
 
     @Test
+    fun repeatedNoisePromptsAnOutputCheckUntilTheSpotIsAccepted() {
+        reject(Take.Reason.TOO_QUIET)
+        val advice = reject(Take.Reason.TOO_QUIET)
+        assertTrue(advice.contains("selected speakers or headphones"))
+        assertFalse(advice.contains("volume up"))
+        guidance.reset()
+        assertTrue(reject(Take.Reason.TOO_QUIET).contains("room and handling noise"))
+    }
+
+    @Test
     fun firstClippedTakeChecksHandlingNoiseBeforeLoweringVolume() {
         val advice = reject(Take.Reason.CLIPPED)
         assertTrue(advice.contains("recording overloaded"))
