@@ -1,13 +1,13 @@
-# MusicMate 3.40.7
+# MusicMate 3.41.0
 
-**Check the cabin before measuring.** Pause your music and tap **Check microphone** on the speaker setup screen. The live indicator tells you when the cabin sounds quiet, suggests how to reduce noise and helps you resolve microphone access problems. The check is optional and saves no audio.
+**The media server works on your phone's hotspot again.** If you turned the hotspot on while MusicMate was open, the Start button stayed disabled. The Server tab now follows the hotspot and Wi-Fi as you switch them. If you start the server before any network is on, it waits and starts by itself.
 
-**Fewer repeat measurements.** MusicMate gives you two seconds to hold the phone steady and shows progress through each sweep. If a position needs another try, you keep the earlier recordings. You can also repeat the final check without starting over.
+**Hotspots on more phones.** Some phones give the hotspot a name MusicMate did not know. The server then showed as running, but no device could connect. MusicMate now serves on any local network, and tells you if the server cannot start.
 
-**More accurate noise warnings.** Nearby noisy frequencies sometimes caused unnecessary retries because their ranges overlapped. MusicMate now counts the overlap once. It still checks the signal at each frequency and leaves unreliable ranges out of the tuning.
+**Update from inside the app.** Open **Settings** and go to **App update**. MusicMate finds the newest release on GitHub and downloads it when you tap **Download**. It checks that the file is complete and signed with the same key, and Android asks you before it installs. MusicMate also looks once a day when you open it. You can turn that off in the same place.
 
-**Review your tuning.** Tap **Show frequency response** to see the curves. If you change the sound target, your profile name stays in place and saving waits for the new correction.
+**Install this version by hand.** Older versions have no updater, so download the APK below one last time. Later versions can install from Settings.
 
-**Validation.** Both app variants passed 526 unit tests each. All 16 calibration and microphone screen tests passed twice on an Android emulator. The live noise indicator is an estimate and has not been tested in a car.
+**Validation.** All unit tests passed for both app variants. The hotspot cases and a complete update were checked on an Android 14 emulator. They have not been checked on a phone yet.
 
-Version code 179. See [CHANGELOG.md](https://github.com/thawee/musicmate/blob/v3.40.7/CHANGELOG.md) for details.
+Version code 180. See [CHANGELOG.md](https://github.com/thawee/musicmate/blob/v3.41.0/CHANGELOG.md) for details.

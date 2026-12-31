@@ -11,6 +11,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Lazy FLAC allocation:** Deferred audio workspace creation remains excluded from 3.23.0 because prior phone latency/memory results were mixed. Source snapshots and measurements are preserved in PERFORMANCE.md section 14.
 - **Request parser/copy experiment:** The combined framing-validation and copy-reduction change remains excluded from 3.23.0 after higher phone seek maxima. The existing release parser is retained; see PERFORMANCE.md section 13.
 
+## [3.41.0] - 2027-01-01
+
+### Added
+- **App update (GitHub version):** Settings can check GitHub for a newer MusicMate, download it and hand it to Android to install. The app also looks once a day when opened, which a switch turns off. The download must match the release's size and SHA-256 and be signed with the same key. The Google Play version has no updater and no install permission.
+- Releases now include `musicmate-update.txt`, which describes the APK for the updater.
+
+### Fixed
+- **Server on the phone's hotspot:** The Start button stayed disabled when the hotspot was turned on while MusicMate was open. The Server tab now follows network changes at once.
+- A server started before any network was available never recovered. It now starts by itself when Wi-Fi or the hotspot comes up.
+- A hotspot with an unfamiliar interface name showed the server as running although no device could connect. MusicMate now serves on any local interface, and reports an error if it cannot open its ports.
+- The Server tab names the hotspot correctly instead of calling it Wi-Fi.
+
 ## [3.40.7] - 2026-12-22
 
 ### Added
