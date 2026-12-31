@@ -843,15 +843,10 @@ public class MusicMateServiceImpl extends MediaLibraryService implements Playbac
     }
 
     public void startServers() {
-        if (!NetworkUtils.isServerNetworkAvailable(this)) {
-            statusLiveData.postValue(MediaServerHub.ServerStatus.ERROR);
-            Log.d(TAG, TAG+" - Error, Required WiFi or Hotspot network");
-            return;
-        }
-
         serverWanted = true;
-        // Entered here, where the start usually comes from the app on screen, not later from the hub
-        syncServerForeground(MediaServerHub.ServerStatus.STARTING);
+        // Entered here, where the start usually comes from the app on screen, not later from the hub.
+        // Without a network the hub only waits for one; its STARTING status then enters the foreground.
+        if (NetworkUtils.isServerNetworkAvailable()) syncServerForeground(MediaServerHub.ServerStatus.STARTING);
         mediaHub.start(); // the hub reports STARTING, then RUNNING or ERROR
     }
 

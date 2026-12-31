@@ -14,6 +14,7 @@ import androidx.core.view.WindowCompat
 import androidx.preference.PreferenceManager
 import apincer.android.mmate.R
 import apincer.android.mmate.ui.compose.MusicMateTheme
+import apincer.android.mmate.update.AppUpdates
 import apincer.android.mmate.ui.compose.SettingsScreen
 import apincer.android.mmate.worker.LoudnessWorker
 import apincer.music.core.Constants
@@ -215,6 +216,7 @@ class SettingsActivity : ComponentActivity() {
                     },
                     louderAtSpeed = speedLoudness,
                     onLouderAtSpeedChange = { enabled -> if (enabled) requestLouderAtSpeed() else setLouderAtSpeed(false) },
+                    appUpdate = AppUpdates.settingsCard,
                     onBackClick = { finish() }
                 )
             }

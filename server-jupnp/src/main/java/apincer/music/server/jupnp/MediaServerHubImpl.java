@@ -1,10 +1,7 @@
 package apincer.music.server.jupnp;
 
 import android.annotation.SuppressLint;
-import android.content.BroadcastReceiver;
 import android.content.Context;
-import android.content.Intent;
-import android.content.IntentFilter;
 import android.net.*;
 import android.net.wifi.WifiManager;
 import android.os.PowerManager;
@@ -73,6 +70,8 @@ import apincer.music.core.server.BaseServer;
 import apincer.music.core.server.spi.MediaServerHub;
 import apincer.music.core.utils.ApplicationUtils;
 import apincer.music.core.utils.MimeTypeUtils;
+import apincer.music.core.utils.NetworkUtils;
+import apincer.music.core.utils.ServerNetworkWatcher;
 import apincer.music.core.utils.StringUtils;
 import apincer.music.core.utils.TagUtils;
 import apincer.music.server.jupnp.transport.DLNAHeaderHelper;
@@ -119,7 +118,6 @@ public class MediaServerHubImpl implements MediaServerHub {
 
     // UPnP core
     private volatile Network currentNetwork;
-    private volatile boolean wifiAvailable = false;
 
     private UpnpService upnpService;
     private LocalDevice mediaServerDevice;
@@ -191,9 +189,8 @@ public class MediaServerHubImpl implements MediaServerHub {
     private final ConnectivityManager connectivityManager;
     private ConnectivityManager.NetworkCallback networkCallback;
 
-    // Network — Hotspot / AP mode
-    private BroadcastReceiver hotspotReceiver;
-    private volatile boolean hotspotAvailable = false;
+    // Network — this phone's hotspot and any other change of the usable interfaces
+    private final ServerNetworkWatcher networkWatcher;
 
     // Locks
     private PowerManager.WakeLock wakeLock;
@@ -215,6 +212,9 @@ public class MediaServerHubImpl implements MediaServerHub {
      */
     public MediaServerHubImpl(Context context, java.util.function.Supplier<UpnpServiceConfiguration> upnpServiceCfgFactory, FileRepository fileRepos, TagRepository tagRepos) {
         this.context = context.getApplicationContext();
+        this.networkWatcher = new ServerNetworkWatcher(this.context, () -> {
+            if (!scheduler.isShutdown()) scheduler.execute(this::evaluateNetworkState);
+        });
         this.cfgFactory = upnpServiceCfgFactory;
         this.fileRepos = fileRepos;
         this.tagRepos = tagRepos;
@@ -249,6 +249,10 @@ public class MediaServerHubImpl implements MediaServerHub {
      */
     @Override
     public void start() {
+        // Watch before anything else, so a start without a network runs as soon as one appears
+        startNetworkMonitoring();
+        networkWatcher.start();
+
         synchronized (stateLock) {
             wantRunning = true;
             if (state == State.STOPPING) {
@@ -260,14 +264,14 @@ public class MediaServerHubImpl implements MediaServerHub {
                 Log.d(TAG, "Start ignored, state=" + state);
                 return;
             }
+            if (!NetworkUtils.isServerNetworkAvailable()) {
+                Log.i(TAG, "No Wi-Fi or hotspot yet → the server starts when one appears");
+                serverStatus.setValue(ServerStatus.ERROR);
+                return;
+            }
             state = State.STARTING;
         }
         serverStatus.setValue(ServerStatus.STARTING);
-
-        // Register both network watchers BEFORE starting the UPnP thread so they survive
-        // the stop() → IDLE transition and can fire evaluateNetworkState() on recovery.
-        startNetworkMonitoring();
-        startHotspotMonitoring();
 
         runOnUpnpThread(() -> {
             try {
@@ -291,6 +295,7 @@ public class MediaServerHubImpl implements MediaServerHub {
 
             } catch (Exception e) {
                 Log.e(TAG, "Start failed", e);
+                shutdownUpnp();
                 releaseLocks();
                 synchronized (stateLock) {
                     state = State.IDLE;
@@ -300,9 +305,17 @@ public class MediaServerHubImpl implements MediaServerHub {
         });
     }
 
+    private void shutdownUpnp() {
+        if (upnpService == null) return;
+        try { upnpService.shutdown(); } catch (Exception ignored) {}
+        upnpService = null;
+    }
+
     private void initUpnp() throws Exception {
         upnpService = new UpnpServiceImpl(cfgFactory.get());
         upnpService.startup();
+        // jUPnP only logs a failed bind; without this the server reported "running" with no open port
+        if (!upnpService.getRouter().isEnabled()) throw new java.io.IOException("No network interface could be bound");
 
         controlPoint = upnpService.getControlPoint();
 
@@ -312,8 +325,8 @@ public class MediaServerHubImpl implements MediaServerHub {
         mediaServerDevice = MediaServerDeviceFactory.create(context, tagRepos);
         upnpService.getRegistry().addDevice(mediaServerDevice);
 
-        lastBoundIp = apincer.music.core.utils.NetworkUtils.getIpAddress();
-        lastBoundInterfaces = apincer.music.core.utils.NetworkUtils.getServerInterfaceSignature();
+        lastBoundIp = NetworkUtils.getIpAddress();
+        lastBoundInterfaces = NetworkUtils.getServerInterfaceSignature();
         Log.i(TAG, "UPnP initialized and bound to IP: " + lastBoundIp + " on " + lastBoundInterfaces);
 
         sendAlive();
@@ -339,6 +352,8 @@ public class MediaServerHubImpl implements MediaServerHub {
         synchronized (stateLock) {
             wantRunning = false;
             startAfterStop = false;
+            // Nothing runs, so the server is no longer waiting for a network
+            if (state == State.IDLE) serverStatus.setValue(ServerStatus.STOPPED);
         }
         stopInternal();
     }
@@ -361,8 +376,7 @@ public class MediaServerHubImpl implements MediaServerHub {
 
                 if (upnpService != null) {
                     try { sendByebye(); } catch (Exception ignored) {}
-                    try { upnpService.shutdown(); } catch (Exception ignored) {}
-                    upnpService = null;
+                    shutdownUpnp();
                 }
 
                 currentRenderer = null;
@@ -405,8 +419,7 @@ public class MediaServerHubImpl implements MediaServerHub {
                 stopPeriodicDiscovery();
                 if (upnpService != null) {
                     try { sendByebye(); } catch (Exception ignored) {}
-                    try { upnpService.shutdown(); } catch (Exception ignored) {}
-                    upnpService = null;
+                    shutdownUpnp();
                 }
                 currentRenderer = null;
                 currentRendererId = null;
@@ -431,6 +444,7 @@ public class MediaServerHubImpl implements MediaServerHub {
                 if (stopRequested) stopInternal();
             } catch (Exception e) {
                 Log.e(TAG, "UPnP restart failed", e);
+                shutdownUpnp();
                 releaseLocks();
                 synchronized (stateLock) {
                     state = State.IDLE;
@@ -557,7 +571,7 @@ public class MediaServerHubImpl implements MediaServerHub {
      */
     private void checkRenderersAlive() {
         // Without the phone's own network every player would miss: that is not their fault
-        if (!apincer.music.core.utils.NetworkUtils.isServerNetworkAvailable(context)) {
+        if (!NetworkUtils.isServerNetworkAvailable()) {
             livenessMisses.clear();
             return;
         }
@@ -725,7 +739,6 @@ public class MediaServerHubImpl implements MediaServerHub {
             public void onAvailable(@NonNull Network network) {
                 Log.d(TAG, "Network available: " + network);
                 currentNetwork = network;
-                wifiAvailable = true;
 
                 // 1-second delay avoids racing DHCP/IP assignment on reconnect.
                 scheduler.schedule(() -> evaluateNetworkState(), 1, TimeUnit.SECONDS);
@@ -743,7 +756,6 @@ public class MediaServerHubImpl implements MediaServerHub {
 
                 if (!network.equals(currentNetwork)) return;
 
-                wifiAvailable = false;
                 currentNetwork = null;
                 lastBoundIp = null;
 
@@ -757,12 +769,12 @@ public class MediaServerHubImpl implements MediaServerHub {
 
     private void evaluateNetworkState() {
         synchronized (stateLock) {
-            boolean networkUp = wifiAvailable || hotspotAvailable || apincer.music.core.utils.NetworkUtils.isServerNetworkAvailable(context);
-            String currentIp = apincer.music.core.utils.NetworkUtils.getIpAddress();
-            Log.d(TAG, "Evaluate → state=" + state + ", wifi=" + wifiAvailable + ", hotspot=" + hotspotAvailable
-                    + ", networkUp=" + networkUp + ", lastBoundIp=" + lastBoundIp + ", currentIp=" + currentIp);
+            boolean networkUp = NetworkUtils.isServerNetworkAvailable();
+            String currentIp = NetworkUtils.getIpAddress();
+            Log.d(TAG, "Evaluate → state=" + state + ", networkUp=" + networkUp + ", lastBoundIp=" + lastBoundIp
+                    + ", currentIp=" + currentIp);
 
-            if (networkUp && currentIp != null && !currentIp.isEmpty() && !"127.0.0.1".equals(currentIp)) {
+            if (networkUp) {
                 if (state == State.IDLE && wantRunning) {
                     Log.d(TAG, "Network OK (IP " + currentIp + ") → starting UPnP");
                     start();
@@ -782,7 +794,7 @@ public class MediaServerHubImpl implements MediaServerHub {
                 }
             } else {
                 if (state == State.RUNNING) {
-                    Log.d(TAG, "Network lost or invalid IP → stopping UPnP");
+                    Log.d(TAG, "Network lost → stopping UPnP");
                     stopInternal(); // keep wantRunning so the server returns with the network
                 }
             }
@@ -796,8 +808,13 @@ public class MediaServerHubImpl implements MediaServerHub {
      */
     private boolean restartIfInterfacesChanged() {
         String bound = lastBoundInterfaces;
-        String current = apincer.music.core.utils.NetworkUtils.getServerInterfaceSignature();
+        String current = NetworkUtils.getServerInterfaceSignature();
         if (bound == null || bound.equals(current)) return false;
+        if (current.isEmpty()) {
+            Log.i(TAG, "No usable interface left (" + bound + ") → stopping until the network returns");
+            stopInternal();
+            return true;
+        }
         if (serverStatus.getValue() == ServerStatus.CAST) {
             Log.i(TAG, "Interfaces changed (" + bound + " -> " + current + "); restart deferred while streaming");
             return true;
@@ -813,48 +830,6 @@ public class MediaServerHubImpl implements MediaServerHub {
                 connectivityManager.unregisterNetworkCallback(networkCallback);
             } catch (Exception ignored) {}
             networkCallback = null;
-        }
-    }
-
-    private void startHotspotMonitoring() {
-        if (hotspotReceiver != null) return; // already registered
-
-        hotspotReceiver = new BroadcastReceiver() {
-            @Override
-            public void onReceive(Context ctx, Intent intent) {
-                // isHotspotActive() does the real detection by scanning network interfaces.
-                boolean nowActive = apincer.music.core.utils.NetworkUtils.isHotspotActive(context);
-                if (nowActive != hotspotAvailable) {
-                    hotspotAvailable = nowActive;
-                    Log.d(TAG, "Hotspot " + (nowActive ? "started" : "stopped"));
-                    if (nowActive) {
-                        // 2-second delay so the AP interface is fully up before UPnP binds.
-                        scheduler.schedule(() -> evaluateNetworkState(), 2, TimeUnit.SECONDS);
-                    } else {
-                        evaluateNetworkState();
-                    }
-                }
-            }
-        };
-
-        IntentFilter filter = new IntentFilter("android.net.wifi.WIFI_AP_STATE_CHANGED");
-        context.registerReceiver(hotspotReceiver, filter, Context.RECEIVER_NOT_EXPORTED);
-        Log.d(TAG, "Hotspot monitoring started");
-
-        // Evaluate immediately in case hotspot was already on when we registered.
-        hotspotAvailable = apincer.music.core.utils.NetworkUtils.isHotspotActive(context);
-        if (hotspotAvailable) {
-            Log.d(TAG, "Hotspot already active at startup");
-        }
-    }
-
-    private void stopHotspotMonitoring() {
-        if (hotspotReceiver != null) {
-            try {
-                context.unregisterReceiver(hotspotReceiver);
-            } catch (Exception ignored) {}
-            hotspotReceiver = null;
-            hotspotAvailable = false;
         }
     }
 
@@ -913,7 +888,7 @@ public class MediaServerHubImpl implements MediaServerHub {
     public void release() {
         // Unregister all network callbacks only on full hub teardown.
         stopNetworkMonitoring();
-        stopHotspotMonitoring();
+        networkWatcher.stop();
         stop();
         upnpExecutor.shutdownNow();
         scheduler.shutdownNow();

@@ -1,6 +1,6 @@
 # MusicMate Privacy Policy
 
-Effective: 2026-10-23
+Effective: 2027-01-01
 
 MusicMate is a music library manager, player and media server that runs on your device. It has no accounts, no ads, no analytics and no tracking. The app sends the developer no data; if you buy Pro, Google Play handles the sale (see Purchases).
 
@@ -16,7 +16,7 @@ Louder at speed is off until you turn it on. When it is on, MusicMate reads your
 
 ## What leaves your device, and when
 
-MusicMate contacts these services only when you use the feature that needs them:
+MusicMate contacts these services only when you use the feature that needs them. The one exception is the update check in the version from GitHub, which runs once a day when you open the app until you turn it off in Settings:
 
 | Feature | Service | What is sent |
 |---|---|---|
@@ -24,9 +24,10 @@ MusicMate contacts these services only when you use the feature that needs them:
 | Search & Match Tags, for a song with no title and no artist | [AcoustID](https://acoustid.org) | An audio fingerprint computed from the song, and its duration |
 | Cover art from Search & Match | [Cover Art Archive](https://coverartarchive.org) | The release identifier of the match |
 | Artist and album details in the web player | [Wikipedia](https://www.wikipedia.org) | The artist and album names |
+| App update, in the version from GitHub only | [GitHub](https://github.com) | A request for the latest release, and the download if you start it. Nothing about you or your library |
 | Search Song on Web | Your web browser and its search engine | The search text you see |
 
-These services receive your device's IP address, as with any internet request. Their own policies apply to what they receive: [MusicBrainz and the Cover Art Archive (MetaBrainz)](https://metabrainz.org/privacy), [Wikipedia (Wikimedia)](https://foundation.wikimedia.org/wiki/Policy:Privacy_policy), and for AcoustID see [acoustid.org](https://acoustid.org). All of these connections use HTTPS.
+These services receive your device's IP address, as with any internet request. Their own policies apply to what they receive: [MusicBrainz and the Cover Art Archive (MetaBrainz)](https://metabrainz.org/privacy), [Wikipedia (Wikimedia)](https://foundation.wikimedia.org/wiki/Policy:Privacy_policy), [GitHub](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement), and for AcoustID see [acoustid.org](https://acoustid.org). All of these connections use HTTPS.
 
 ## Purchases (Google Play version)
 

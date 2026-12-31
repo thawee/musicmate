@@ -14,17 +14,6 @@ public class MediaServerAddressFactory extends NetworkAddressFactoryImpl {
 
     @Override
     protected boolean isUsableAddress(NetworkInterface networkInterface, InetAddress address) {
-        // First, perform all the standard checks from the base jUPnP library.
-        // This includes checks for isUp(), supportsMulticast(), isLoopbackAddress(), etc.
-        boolean isGenerallyUsable = super.isUsableAddress(networkInterface, address);
-        if (!isGenerallyUsable) {
-            return false;
-        }
-
-        // Allow WiFi client interfaces (wlan*), hotspot/AP interfaces (ap*, swlan*), and Ethernet.
-        // Explicitly exclude cellular interfaces (rmnet*) as they do not support UPnP multicast.
-        return NetworkUtils.isOnWifiNetwork(networkInterface, address)
-                || NetworkUtils.isOnHotspotInterface(networkInterface, address)
-                || NetworkUtils.isOnEthernetNetwork(networkInterface, address);
+        return super.isUsableAddress(networkInterface, address) && NetworkUtils.isServerInterface(networkInterface);
     }
 }

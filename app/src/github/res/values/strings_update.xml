@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="update_installed">Installed version: %1$s</string>
+    <string name="update_check">Check for updates</string>
+    <string name="update_checking">Checking GitHub…</string>
+    <string name="update_current">MusicMate is up to date</string>
+    <string name="update_available">MusicMate %1$s is available</string>
+    <string name="update_download">Download (%1$s)</string>
+    <string name="update_downloading">Downloading MusicMate %1$s…</string>
+    <string name="update_ready">MusicMate %1$s is ready to install</string>
+    <string name="update_ready_detail">Installing stops playback and the media server. Your library and settings stay.</string>
+    <string name="update_install">Install</string>
+    <string name="update_installing">Waiting for Android to install the update</string>
+    <string name="update_ask_again">Ask again</string>
+    <string name="update_failed">The update did not finish</string>
+    <string name="update_try_again">Try again</string>
+    <string name="update_whats_new">What\'s new</string>
+    <string name="update_daily_check">Check for updates once a day</string>
+    <string name="update_error_offline">GitHub could not be reached. Check the internet connection.</string>
+    <string name="update_error_secure_connection">The secure connection to GitHub could not be verified. Check the date and time, or try another network.</string>
+    <string name="update_error_github_answer">GitHub answered with error %1$s. Try again later.</string>
+    <string name="update_error_release_details">The release details on GitHub could not be read. Try again later.</string>
+    <string name="update_error_damaged">The download is incomplete or damaged. Try again.</string>
+    <string name="update_error_other_signer">This copy of MusicMate is signed with a different key, so GitHub releases cannot update it.</string>
+    <string name="update_error_storage">There is not enough free storage.</string>
+    <string name="update_error_not_installed">Android did not install the update.</string>
+    <string name="update_error_other">Something went wrong: %1$s</string>
+</resources>

@@ -108,6 +108,7 @@ import apincer.android.mmate.R
 import apincer.android.mmate.coil3.CoverartFetcher
 import apincer.android.mmate.ui.navigation.MainNavigationInterop
 import apincer.android.mmate.ui.navigation.MainNavigationState
+import apincer.android.mmate.update.AppUpdates
 import apincer.android.mmate.ui.navigation.LibraryDestination
 import apincer.android.mmate.ui.navigation.LibraryDestinationMenuMapping
 import apincer.android.mmate.ui.navigation.MusicCenterTab
@@ -423,7 +424,9 @@ fun MainScaffold(
                             }
                             HorizontalDivider(color = Color(0x0FFFFFFF), thickness = 0.5.dp)
                             DrawerCardItem(
-                                text = stringResource(R.string.nav_settings),
+                                text = stringResource(
+                                    if (AppUpdates.isUpdateWaiting()) R.string.nav_settings_update_available else R.string.nav_settings
+                                ),
                                 iconResId = R.drawable.ic_round_settings_24,
                                 isSelected = (activeItemId == R.id.menu_settings),
                                 showChevron = true

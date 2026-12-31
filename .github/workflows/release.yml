@@ -49,13 +49,37 @@ jobs:
           # The GitHub build must keep all-files access; the Play build never ships here
           AAPT2="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/aapt2"
           "$AAPT2" dump permissions "$APK" | grep -q "android.permission.MANAGE_EXTERNAL_STORAGE"
+          "$AAPT2" dump permissions "$APK" | grep -q "android.permission.REQUEST_INSTALL_PACKAGES"
           mv "$APK" "MusicMate-${GITHUB_REF_NAME}.apk"
+
+      # Installed copies read this file to find and check the update (Updates.kt)
+      - name: Describe the update for the app
+        run: |
+          APK="MusicMate-${GITHUB_REF_NAME}.apk"
+          AAPT2="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/aapt2"
+          CODE="$("$AAPT2" dump badging "$APK" | sed -n "s/^package:.* versionCode='\([0-9]*\)'.*/\1/p")"
+          # The app offers an update only when the code is higher than its own
+          LATEST="$(curl -fsSL "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/latest/download/musicmate-update.txt" || true)"
+          LATEST_TAG="$(sed -n 's/^tag=//p' <<< "$LATEST")"
+          LATEST_CODE="$(sed -n 's/^versionCode=//p' <<< "$LATEST")"
+          if [ -n "$LATEST_CODE" ] && [ "$LATEST_TAG" != "$GITHUB_REF_NAME" ] && [ "$CODE" -le "$LATEST_CODE" ]; then
+            echo "::error::versionCode $CODE must be higher than $LATEST_CODE in $LATEST_TAG"; exit 1
+          fi
+          {
+            echo "versionCode=$CODE"
+            echo "tag=$GITHUB_REF_NAME"
+            echo "size=$(stat -c %s "$APK")"
+            echo "sha256=$(sha256sum "$APK" | cut -d ' ' -f 1)"
+          } | tee musicmate-update.txt
 
       - name: Upload APK to Release
         uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
         if: startsWith(github.ref, 'refs/tags/')
         with:
-          files: MusicMate-${{ github.ref_name }}.apk
+          files: |
+            MusicMate-${{ github.ref_name }}.apk
+            musicmate-update.txt
+          fail_on_unmatched_files: true
           body_path: RELEASE_NOTES.md
           generate_release_notes: true
         env:

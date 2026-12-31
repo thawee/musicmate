@@ -61,6 +61,7 @@ fun SettingsScreen(
     onPlayWhenCarConnectsChange: (Boolean) -> Unit = {},
     louderAtSpeed: Boolean = false,
     onLouderAtSpeedChange: (Boolean) -> Unit = {},
+    appUpdate: (@Composable ColumnScope.() -> Unit)? = null,
     onBackClick: () -> Unit
 ) {
     val scrollState = rememberScrollState()
@@ -337,6 +338,14 @@ fun SettingsScreen(
                     subtitle = "Keeps the screen on in the playback screen and Studio Console",
                     checked = studioKeepScreenOn,
                     onCheckedChange = onStudioKeepScreenOnChange
+                )
+            }
+
+            if (appUpdate != null) {
+                SettingsCard(
+                    title = stringResource(R.string.settings_app_update),
+                    modifier = if (useTwoColumns) Modifier.weight(1f) else Modifier.fillMaxWidth(),
+                    content = appUpdate
                 )
             }
         }

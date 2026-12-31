@@ -16,7 +16,7 @@ even when the underlying network changes. Two scenarios are handled:
 | Scenario | Trigger | Recovery |
 |----------|---------|----------|
 | **WiFi / Ethernet loss** | `ConnectivityManager.NetworkCallback.onLost()` | Server auto-stops; auto-restarts when network returns, unless the user stopped it |
-| **Hotspot mode** | `BroadcastReceiver` for `WIFI_AP_STATE_CHANGED` | Server starts/stops with the hotspot; UPnP binds to AP interface |
+| **Hotspot mode** | `ServerNetworkWatcher` | Server starts/stops with the hotspot; UPnP binds to AP interface |
 
 ---
 
@@ -44,7 +44,7 @@ the `stop() → IDLE` transition and can trigger auto-restart.
 ```
 start() called
   └── startNetworkMonitoring()   ← registers callback here (survives stop/start)
-  └── startHotspotMonitoring()
+  └── networkWatcher.start()
   └── [UPnP thread] acquireLocks + initUpnp + startPeriodicDiscovery
 ```
 
@@ -52,14 +52,12 @@ start() called
 
 ```java
 currentNetwork = network;
-wifiAvailable  = true;
 scheduler.schedule(() -> evaluateNetworkState(), 1, SECONDS);  // 1 s DHCP grace period
 ```
 
 #### `onLost()` — WiFi / Ethernet dropped
 
 ```java
-wifiAvailable  = false;
 currentNetwork = null;
 evaluateNetworkState();   // immediate — no delay
 ```
@@ -67,7 +65,7 @@ evaluateNetworkState();   // immediate — no delay
 #### `evaluateNetworkState()`
 
 ```java
-boolean networkUp = wifiAvailable || hotspotAvailable;
+boolean networkUp = NetworkUtils.isServerNetworkAvailable();
 if (networkUp  && state == IDLE && wantRunning) start();
 if (!networkUp && state == RUNNING)             stopInternal();  // keeps wantRunning
 ```
@@ -88,8 +86,8 @@ when the transition completes:
 The hub's `serverStatus` flow is the single source of truth: `STARTING` when a start or restart
 begins, then `RUNNING` (or `CAST` while streaming), `STOPPED`, or `ERROR`. `MusicMateServiceImpl`
 mirrors it into `getStatusLiveData()` via `FlowLiveDataConversions.asLiveData()` instead of posting
-`RUNNING` right after the asynchronous `start()`. Only "no Wi-Fi or hotspot" is reported by the
-service itself (`ERROR` before calling the hub).
+`RUNNING` right after the asynchronous `start()`. A start without Wi-Fi or a hotspot is
+reported by the hub too, as `ERROR`; it then waits for a network.
 
 #### `stopInternal()` — what happens on loss or Stop
 
@@ -116,7 +114,6 @@ service itself (`ERROR` before calling the hub).
 ```
 WiFi drops
   → onLost()
-    → wifiAvailable = false
     → evaluateNetworkState()
       → state == RUNNING → stop()
         → SSDP Bye-Bye
@@ -127,7 +124,6 @@ WiFi drops
 
 WiFi returns (1 s later)
   → onAvailable()
-    → wifiAvailable = true
     → [1 s delay] evaluateNetworkState()
       → state == IDLE → start()
         → acquireLocks()
@@ -141,95 +137,36 @@ WiFi returns (1 s later)
 
 ### What hotspot mode is
 
-When the Android device creates a WiFi hotspot, it acts as the **access point**. It is not a
-WiFi *client*, so `ConnectivityManager.NetworkCallback` with `TRANSPORT_WIFI` will never fire.
-The hotspot interface is typically `ap0` (Pixel/AOSP) or `swlan0` (Samsung), not `wlan0`.
+When the phone shares a hotspot, it is the **access point**, not a Wi-Fi *client*, so
+`ConnectivityManager.NetworkCallback` does not report it. The interface name differs per phone:
+`ap0` (Pixel), `swlan0` (Samsung), `wlan0` or `wlan1` (Qualcomm, vivo), `softap0`, `br0` and others.
 
-### How it works
+### One rule for usable interfaces — [`NetworkUtils.java`](../../core/src/main/java/apincer/music/core/utils/NetworkUtils.java)
 
-#### Interface name recognition — [`NetworkUtils.java`](../../core/src/main/java/apincer/music/core/utils/NetworkUtils.java)
+`isServerInterface()` accepts an interface that is up, supports multicast, is not loopback or
+point-to-point, and is not named like mobile data (`*rmnet*`, `ccmni*`...) or a VPN or virtual
+interface (`tun*`, `wg*`, `v4-*`...). It leaves out what is known not to be a local network instead
+of listing hotspot names.
 
-```java
-public static boolean isHotspotInterfaceName(String name) {
-    // ap*    — Pixel / AOSP
-    // swlan* — Samsung
-    // wlan*  — Qualcomm (concurrent AP+STA reuses wlan0)
-    return name.startsWith("ap") || name.startsWith("swlan") || name.startsWith("wlan");
-}
-```
+The start check (`isServerNetworkAvailable()`), the address in URLs (`getIpAddress()`), the change
+signature and the UPnP binding (`MediaServerAddressFactory`) all use this rule. Before 2027-01 they
+used different lists: a hotspot with an unknown name passed the start check, but UPnP refused to bind
+it, and the server reported "running" with no open port.
 
-#### Hotspot detection — `isHotspotActive()`
+### Following changes — [`ServerNetworkWatcher.java`](../../core/src/main/java/apincer/music/core/utils/ServerNetworkWatcher.java)
 
-Scans live network interfaces for an `ap*` or `swlan*` interface with a valid IPv4 address.
-No `TetheringManager` API needed — pure `java.net.NetworkInterface`.
+The watcher listens for `WIFI_AP_STATE_CHANGED`, `TETHER_STATE_CHANGED` and Wi-Fi or Ethernet
+callbacks. The hotspot broadcast can arrive before the interface has an address, so an event only
+prompts a look at the interfaces, at once and after 1, 3 and 8 seconds. The listener runs when the
+usable interfaces really changed.
 
-```java
-for (NetworkInterface ni : Collections.list(NetworkInterface.getNetworkInterfaces())) {
-    if (!ni.isUp() || ni.isLoopback()) continue;
-    String name = ni.getName();
-    if (!(name.startsWith("ap") || name.startsWith("swlan"))) continue;
-    // check for a valid IPv4 → return true
-}
-```
+- The **hub** starts it in `start()`, also when there is no network yet. A start without a network
+  reports `ERROR`, keeps `wantRunning`, and runs as soon as a hotspot or Wi-Fi appears.
+- **MainActivity** runs one while it is visible, because the quick settings panel can switch the
+  hotspot without pausing the screen. It refreshes the Server tab and its Start button.
 
-#### Hotspot monitoring — `startHotspotMonitoring()`
-
-A `BroadcastReceiver` listens for `android.net.wifi.WIFI_AP_STATE_CHANGED`.
-When fired, `isHotspotActive()` re-checks the interfaces and calls `evaluateNetworkState()`.
-
-```
-Hotspot enabled
-  → WIFI_AP_STATE_CHANGED broadcast
-    → isHotspotActive() → true
-    → hotspotAvailable = true
-    → [2 s delay] evaluateNetworkState()   ← delay lets ap0 fully come up
-      → state == IDLE → start()
-        → UPnP binds ap0 (192.168.43.1)
-        → SSDP Alive sent
-        → state = RUNNING
-
-Hotspot disabled
-  → WIFI_AP_STATE_CHANGED broadcast
-    → isHotspotActive() → false
-    → hotspotAvailable = false
-    → evaluateNetworkState()  ← immediate
-      → state == RUNNING → stop()
-```
-
-> The 2-second delay on hotspot start ensures the `ap0`/`swlan0` interface is fully assigned
-> an IP before `UPnPServiceImpl` tries to bind to it.
-
-#### UPnP interface binding — [`MediaServerAddressFactory.java`](../../server-jupnp/src/main/java/apincer/music/server/jupnp/MediaServerAddressFactory.java)
-
-```java
-return NetworkUtils.isOnWifiNetwork(networkInterface, address)   // wlan*
-    || NetworkUtils.isOnHotspotInterface(networkInterface, address) // ap*, swlan*
-    || NetworkUtils.isOnCellularNetwork(networkInterface, address); // rmnet*
-```
-
-Without this, jUPnP would refuse to bind to `ap0`/`swlan0` and the server would be
-unreachable by devices connected to the hotspot.
-
-#### Server start guard — [`MusicMateServiceImpl.java`](../../app/src/main/java/apincer/android/mmate/service/MusicMateServiceImpl.java)
-
-```java
-// Before (blocked hotspot):
-if (!NetworkUtils.isWifiConnected(this)) { return; }
-
-// After (allows hotspot):
-if (!NetworkUtils.isServerNetworkAvailable(this)) { return; }
-// isServerNetworkAvailable = isWifiConnected || isHotspotActive
-```
-
-### IP address resolution
-
-`NetworkUtils.getIpAddress()` step 1 now includes `ap*`/`swlan*` alongside `wlan*`:
-
-```java
-if (ni.isUp() && isHotspotInterfaceName(ni.getName())) {
-    // return first valid IPv4 — typically 192.168.43.1 for hotspot
-}
-```
+After startup the hub checks that jUPnP's router is enabled. jUPnP only logs a failed bind, so without
+this check the server would report `RUNNING` while nothing listens.
 
 ---
 
@@ -249,14 +186,14 @@ if (ni.isUp() && isHotspotInterfaceName(ni.getName())) {
 ```
 hub.start()
   ├── startNetworkMonitoring()   registers ConnectivityManager.NetworkCallback
-  └── startHotspotMonitoring()   registers BroadcastReceiver
+  └── networkWatcher.start()     registers the hotspot receiver and its own callback
 
 hub.stop()                       ← triggered by network loss OR user action
   └── [callbacks remain alive]   ← key: allows auto-restart
 
 hub.release()                    ← only on service destroy
   ├── stopNetworkMonitoring()    unregisters NetworkCallback
-  └── stopHotspotMonitoring()    unregisters BroadcastReceiver
+  └── networkWatcher.stop()      unregisters both
 ```
 
 ---

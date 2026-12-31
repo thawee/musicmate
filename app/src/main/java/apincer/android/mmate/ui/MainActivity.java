@@ -85,6 +85,7 @@ import apincer.music.core.repository.TagRepository;
 import apincer.music.core.server.spi.MediaServerHub;
 import apincer.music.core.utils.ApplicationUtils;
 import apincer.music.core.utils.NetworkUtils;
+import apincer.music.core.utils.ServerNetworkWatcher;
 import apincer.music.core.utils.StringUtils;
 import apincer.android.mmate.ui.viewmodel.MainViewModel;
 import apincer.android.mmate.worker.FileOperationTask;
@@ -117,6 +118,7 @@ public class MainActivity extends AppCompatActivity implements apincer.android.m
     private ActivityResultLauncher<String> localNetworkPermissionLauncher;
     private ActivityResultLauncher<String> notificationPermissionLauncher;
     private Runnable pendingLocalNetworkAction;
+    private ServerNetworkWatcher serverNetworkWatcher;
 
     // ViewModel
     private MainViewModel viewModel;
@@ -798,11 +800,17 @@ public class MainActivity extends AppCompatActivity implements apincer.android.m
     protected void onStart() {
         super.onStart();
         playerSongMonitor.start();
+        // The hotspot can be switched from the quick settings panel, which never pauses this screen
+        if (serverNetworkWatcher == null) serverNetworkWatcher = new ServerNetworkWatcher(this, this::refreshMediaServerState);
+        serverNetworkWatcher.start();
+        refreshMediaServerState();
+        apincer.android.mmate.update.AppUpdates.onAppVisible(this);
     }
 
     @Override
     protected void onStop() {
         playerSongMonitor.stop();
+        serverNetworkWatcher.stop();
         MainScaffoldState.get().getNowPlayingState().getPlayerSong().setValue(null);
         super.onStop();
     }
@@ -1272,14 +1280,14 @@ public class MainActivity extends AppCompatActivity implements apincer.android.m
         if (state == null) return;
 
         boolean isRunning = (status == MediaServerHub.ServerStatus.RUNNING || status == MediaServerHub.ServerStatus.CAST);
-        boolean networkAvailable = NetworkUtils.isServerNetworkAvailable(this);
+        boolean networkAvailable = NetworkUtils.isServerNetworkAvailable();
         state.setNetworkAvailable(networkAvailable);
         state.setServerRunning(isRunning);
 
         if (isRunning) {
             String url = Constants.getPresentationUrl();
             state.setServerUrl(url);
-            String netDesc = NetworkUtils.isWifiConnected(this) ? "Wi-Fi" : NetworkUtils.isHotspotActive(this) ? "Hotspot" : "Local Network";
+            String netDesc = getString(NetworkUtils.isServingOwnHotspot(this) ? R.string.server_network_hotspot : R.string.server_network_wifi);
             state.setBroadcastInfo("DLNA 1.5 • " + netDesc + " • Port " + apincer.music.core.server.BaseServer.WEB_SERVER_PORT);
             state.setServerStatusText("DLNA Server Active");
             state.setDiagnosticsSource(() -> webServer.getDiagnostics());
@@ -1289,13 +1297,14 @@ public class MainActivity extends AppCompatActivity implements apincer.android.m
             state.setServerUrl("");
             state.setBroadcastInfo("Initializing streaming services…");
             state.setQrCodeBitmap(null);
-        } else if (status == MediaServerHub.ServerStatus.ERROR || !networkAvailable) {
+        } else if (!networkAvailable) {
             state.setServerStatusText("Network Disconnected");
             state.setServerUrl("");
             state.setBroadcastInfo("Wi-Fi / Hotspot required to stream");
             state.setQrCodeBitmap(null);
         } else {
-            state.setServerStatusText("Server Off");
+            state.setServerStatusText(status == MediaServerHub.ServerStatus.ERROR
+                    ? getString(R.string.server_start_failed) : "Server Off");
             state.setServerUrl("");
             state.setBroadcastInfo(networkAvailable ? "Ready to stream" : "Wi-Fi / Hotspot disconnected");
             state.setQrCodeBitmap(null);
@@ -1322,13 +1331,15 @@ public class MainActivity extends AppCompatActivity implements apincer.android.m
             msi.startServers();
         }
         updateMediaServerState(MediaServerHub.ServerStatus.STARTING);
-        new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {
-            if (playbackService instanceof MusicMateServiceImpl msi) {
-                updateMediaServerState(msi.getStatusLiveData().getValue());
-            } else {
-                updateMediaServerState(mediaServerManager.getServerStatus().getValue());
-            }
-        }, 600);
+        new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(this::refreshMediaServerState, 600);
+    }
+
+    private void refreshMediaServerState() {
+        if (playbackService instanceof MusicMateServiceImpl msi) {
+            updateMediaServerState(msi.getStatusLiveData().getValue());
+        } else {
+            updateMediaServerState(mediaServerManager.getServerStatus().getValue());
+        }
     }
 
     public void onAudioHubStopServer() {

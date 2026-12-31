@@ -904,6 +904,11 @@
     <string name="toast_photo_picker_failed">Couldn\'t open the photo picker</string>
     <string name="toast_cover_art_load_failed">Couldn\'t load the cover art. Choose another image.</string>
     <string name="toast_cover_art_selected">Cover art selected. Tap Save to apply.</string>
+    <string name="settings_app_update">APP UPDATE</string>
+    <string name="nav_settings_update_available">Settings · Update available</string>
+    <string name="server_network_hotspot">Hotspot</string>
+    <string name="server_network_wifi">Wi-Fi</string>
+    <string name="server_start_failed">Server could not start</string>
     <string name="toast_local_network_needed">Allow Local network access in app settings to stream to DLNA players.</string>
     <string name="toast_library_scan_failed">Library scan failed. Run it again from Folders.</string>
     <string name="toast_shuffle_repeat_needs_manual">Select Manual queue to turn on shuffle or repeat</string>

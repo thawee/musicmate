@@ -170,7 +170,7 @@ MusicMate runs a DLNA media server on your phone, so other devices can browse an
 - **Control apps** such as mConnect or BubbleUPnP see MusicMate as a media server. Browse your library there and play to any renderer, with full tags and cover art.
 - **Web remote.** Open the address shown under *Web Interface & Remote*, for example `http://192.168.1.20:9000/index.html`, in a browser on the same network. **Open WebUI** and **Copy** help with that, and the QR code opens it on another phone.
 
-Streaming works on home Wi-Fi and on the phone's own hotspot, including both at once.
+Streaming works on home Wi-Fi and on the phone's own hotspot, including both at once. If you start the server before Wi-Fi or the hotspot is on, it waits and starts by itself when one comes up.
 
 ---
 
@@ -270,6 +270,7 @@ The [Music Quality Guide](MUSIC_QUALITY_GUIDE.md) explains bit depth, sample rat
   - Scroll the list to the playing song automatically.
   - Match similar songs by title and artist, or by title only.
   - Keep the screen awake in the Studio Console.
+- **App update** (GitHub version only) checks the MusicMate releases on GitHub once a day when you open the app. When a newer version exists, the menu shows **Settings · Update available**. Tap **Download**, then **Install**, and confirm in Android. The first time, Android asks you to allow MusicMate to install apps. Your library and settings stay. Turn off **Check for updates once a day** to check only when you tap **Check for updates**.
 
 ---
 

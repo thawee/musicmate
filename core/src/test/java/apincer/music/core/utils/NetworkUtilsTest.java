@@ -6,47 +6,23 @@ import static org.junit.Assert.assertTrue;
 
 import org.junit.Test;
 
-import java.lang.reflect.Proxy;
-import java.net.NetworkInterface;
-
 public class NetworkUtilsTest {
 
-    private NetworkInterface createMockInterface(String name) {
-        // Since NetworkInterface has final methods, create dynamic proxy or test through reflection/method
-        // NetworkUtils.isVirtualOrVpnInterface takes NetworkInterface
-        // Let's use NetworkInterface.getByName if available or reflection
-        try {
-            java.lang.reflect.Constructor<NetworkInterface> c = NetworkInterface.class.getDeclaredConstructor();
-            c.setAccessible(true);
-            NetworkInterface ni = c.newInstance();
-            java.lang.reflect.Field nameField = NetworkInterface.class.getDeclaredField("name");
-            nameField.setAccessible(true);
-            nameField.set(ni, name);
-            return ni;
-        } catch (Exception e) {
-            return null;
+    @Test
+    public void hotspotsUnderAnyNameCountAsLocalNetworks() {
+        for (String name : new String[] {"wlan0", "wlan1", "wslan0", "ap0", "swlan0", "ap_br_wlan2", "softap0", "br0",
+                "wifi_br0", "eth0", "usb0", "rndis0", "bt-pan"}) {
+            assertTrue(name, NetworkUtils.isLocalNetworkName(name));
         }
     }
 
     @Test
-    public void isVirtualOrVpnInterface_identifiesVpnTunnelsCorrectly() {
-        NetworkInterface tun = createMockInterface("tun0");
-        NetworkInterface wg = createMockInterface("wg0");
-        NetworkInterface tap = createMockInterface("tap0");
-        NetworkInterface p2p = createMockInterface("p2p0");
-        NetworkInterface wlan = createMockInterface("wlan0");
-        NetworkInterface eth = createMockInterface("eth0");
-        NetworkInterface ap = createMockInterface("ap0");
-
-        if (tun != null) {
-            assertTrue(NetworkUtils.isVirtualOrVpnInterface(tun));
-            assertTrue(NetworkUtils.isVirtualOrVpnInterface(wg));
-            assertTrue(NetworkUtils.isVirtualOrVpnInterface(tap));
-            assertTrue(NetworkUtils.isVirtualOrVpnInterface(p2p));
-            assertFalse(NetworkUtils.isVirtualOrVpnInterface(wlan));
-            assertFalse(NetworkUtils.isVirtualOrVpnInterface(eth));
-            assertFalse(NetworkUtils.isVirtualOrVpnInterface(ap));
+    public void mobileDataAndVpnAreNotLocalNetworks() {
+        for (String name : new String[] {"rmnet_data0", "r_rmnet_data0", "v4-rmnet_data0", "ccmni1", "v4-ccmni1", "pdp0",
+                "tun0", "tap0", "wg0", "p2p0", "dummy0", "ipsec1", "myvpn0"}) {
+            assertFalse(name, NetworkUtils.isLocalNetworkName(name));
         }
+        assertFalse(NetworkUtils.isLocalNetworkName(null));
     }
 
     @Test

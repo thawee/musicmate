@@ -65,6 +65,8 @@ MusicMate needs Android 14 or newer.
 
 Releases before 3.24.0 published an unsigned APK, and Android does not install it. If your copy of MusicMate came from somewhere other than these releases, uninstall it once before you install. After that, each new release updates in place and keeps your library.
 
+MusicMate can also update itself. Open **Settings**, go to **App update**, and tap **Check for updates**. MusicMate checks the download before Android asks you to confirm the install.
+
 ### MusicMate Pro
 
 MusicMate is not on Google Play yet. The planned Google Play version is free, with a one-time MusicMate Pro purchase. Pro adds the full quality report (the spectrum and the sampled levels), saving tags to many songs at once, MusicBrainz lookup, and Organize. Playing, streaming, quality labels and editing one song at a time stay free.
