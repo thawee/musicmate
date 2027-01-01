@@ -594,7 +594,9 @@ fun MainScaffold(
                         onFolderEnqueueClick = { track ->
                             callbacks?.onFolderEnqueueClick(track)
                         },
-                        showGestureHints = showGestureHints,
+                        // Only on the main list: search results and other lists start at the top
+                        showGestureHints = showGestureHints && !state.isBackVisible.value &&
+                            state.searchQuery.value.isEmpty(),
                         trackArtwork = trackArtwork
                     )
                 }

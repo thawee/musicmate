@@ -32,6 +32,7 @@ import apincer.music.core.repository.spi.DbHelper;
 public class QueueManager {
     private static final String TAG = "QueueManager";
     private static final String PLAY_NEXT_STATE_PREFIX = "PLAY_NEXT=";
+    private static final String ADDED_STATE_PREFIX = "ADDED=";
 
     /**
      * Repository for accessing persistent queue items from the database.
@@ -105,6 +106,8 @@ public class QueueManager {
     private final java.util.Set<Long> sourceTrackIds = new java.util.HashSet<>();
     /** Tracks the user put next with Play Next; the queue marks only these, not every upcoming track. */
     private final java.util.Set<Long> playNextIds = new java.util.HashSet<>();
+    /** Tracks the user added, by Play Next or Add to Queue, that have not started playing yet. */
+    private final java.util.Set<Long> addedIds = new java.util.HashSet<>();
     private long sourceRevision;
     private boolean autoFilling;
     private boolean sourceExhausted;
@@ -289,6 +292,7 @@ public class QueueManager {
         java.util.Set<Long> keptIds = trackIds(kept);
         sessionIds.addAll(keptIds);
         smartTrackIds.retainAll(keptIds);
+        addedIds.retainAll(keptIds);
     }
 
     /** The whole queue as it was, so Undo can put back what a source switch replaced. */
@@ -302,6 +306,7 @@ public class QueueManager {
         private final java.util.Set<Long> smartTrackIds;
         private final java.util.Set<Long> sourceTrackIds;
         private final java.util.Set<Long> playNextIds;
+        private final java.util.Set<Long> addedIds;
         private final boolean sourceExhausted;
         private final boolean shuffle;
         private final RepeatMode repeatMode;
@@ -316,6 +321,7 @@ public class QueueManager {
             smartTrackIds = new java.util.HashSet<>(q.smartTrackIds);
             sourceTrackIds = new java.util.HashSet<>(q.sourceTrackIds);
             playNextIds = new java.util.HashSet<>(q.playNextIds);
+            addedIds = new java.util.HashSet<>(q.addedIds);
             sourceExhausted = q.sourceExhausted;
             shuffle = q.isShuffle;
             repeatMode = q.repeatMode;
@@ -324,6 +330,29 @@ public class QueueManager {
 
     public synchronized Snapshot snapshot() {
         return new Snapshot(this);
+    }
+
+    /**
+     * Like {@link #restore(Snapshot)} while a track that was not in that queue plays: it takes its
+     * place among the restored tracks, so the old queue continues when it ends.
+     */
+    public synchronized void restoreAround(Snapshot snapshot, Track playing) {
+        restore(snapshot);
+        if (snapshot == null || playing == null) return;
+        Integer index = indexMap.get(playing.getId());
+        if (index == null) {
+            Track current = getCurrentTrack();
+            // The old current track comes next if it never started, else it is done
+            index = current == null ? 0 : addedIds.contains(current.getId()) ? currentIndex : currentIndex + 1;
+            queueList.add(index, playing);
+            rebuildIndexMap();
+            dbHelper.savePlayingQueue(queueList);
+        }
+        currentIndex = playbackIndex = index;
+        addedIds.remove(playing.getId());
+        reshuffle();
+        persistSmartState();
+        notifyQueueChanged();
     }
 
     public synchronized void restore(Snapshot snapshot) {
@@ -349,6 +378,8 @@ public class QueueManager {
         sourceTrackIds.addAll(snapshot.sourceTrackIds);
         playNextIds.clear();
         playNextIds.addAll(snapshot.playNextIds);
+        addedIds.clear();
+        addedIds.addAll(snapshot.addedIds);
         sourceExhausted = snapshot.sourceExhausted;
         setShuffle(snapshot.shuffle);
         setRepeatMode(snapshot.repeatMode);
@@ -379,6 +410,8 @@ public class QueueManager {
         state.append('|').append(activePlaylistName == null ? "" : activePlaylistName)
                 .append('|').append(PLAY_NEXT_STATE_PREFIX);
         for (Long id : playNextIds) state.append(id).append(',');
+        state.append('|').append(ADDED_STATE_PREFIX);
+        for (Long id : addedIds) state.append(id).append(',');
         dbHelper.saveSmartQueueState(state.toString());
     }
 
@@ -387,6 +420,12 @@ public class QueueManager {
         if (state == null || state.isEmpty()) return;
         try {
             String[] parts = state.split("\\|", -1);
+            // Last field, absent in state saved before 3.41.1
+            boolean hasAddedState = parts.length > 5 && parts[parts.length - 1].startsWith(ADDED_STATE_PREFIX);
+            if (hasAddedState) {
+                addQueuedIds(parts[parts.length - 1].substring(ADDED_STATE_PREFIX.length()), addedIds);
+                parts = java.util.Arrays.copyOf(parts, parts.length - 1);
+            }
             source = Source.valueOf(parts[0]);
             Integer anchor = indexMap.get(Long.parseLong(parts[1]));
             if (anchor != null) currentIndex = playbackIndex = anchor;
@@ -402,11 +441,7 @@ public class QueueManager {
                 activePlaylistName = playlistName.isEmpty() ? null : playlistName;
             }
             if (hasPlayNextState) {
-                for (String id : parts[parts.length - 1].substring(PLAY_NEXT_STATE_PREFIX.length()).split(",")) {
-                    if (id.isEmpty()) continue;
-                    long trackId = Long.parseLong(id);
-                    if (indexMap.containsKey(trackId)) playNextIds.add(trackId);
-                }
+                addQueuedIds(parts[parts.length - 1].substring(PLAY_NEXT_STATE_PREFIX.length()), playNextIds);
             }
             if (source == Source.PLAYLIST && (activePlaylistName == null || activePlaylistName.isEmpty())) {
                 source = Source.MANUAL;
@@ -416,45 +451,101 @@ public class QueueManager {
             source = Source.MANUAL;
             sessionIds.clear();
             playNextIds.clear();
+            addedIds.clear();
             activePlaylistName = null;
             Log.w(TAG, "Ignoring invalid smart queue state", e);
         }
     }
 
+    /** Parses a saved id list, leaving out tracks that are no longer queued. */
+    private void addQueuedIds(String saved, java.util.Set<Long> target) {
+        for (String id : saved.split(",")) {
+            if (id.isEmpty()) continue;
+            long trackId = Long.parseLong(id);
+            if (indexMap.containsKey(trackId)) target.add(trackId);
+        }
+    }
+
+    /** Replaces everything in the queue, including the tracks the user added. */
     public synchronized void setPlayingQueue(List<Track> songs) {
-        if (songs == null || songs.isEmpty()) return;
+        replaceQueue(songs, null, Collections.emptyList());
+    }
+
+    /**
+     * Starts another list: {@code songs} replace the queue, except that tracks the user added and
+     * has not heard yet stay, directly after {@code start} (the first song when null).
+     *
+     * @return how many added tracks were kept
+     */
+    public synchronized int playFrom(List<Track> songs, Track start) {
+        List<Track> kept = unplayedAddedTracks();
+        Track first = start != null || songs == null || songs.isEmpty() ? start : songs.get(0);
+        if (first != null) kept.removeIf(track -> track.getId() == first.getId());
+        return replaceQueue(songs, first, kept) ? kept.size() : 0;
+    }
+
+    /** In play order, so a shuffled queue keeps the order the user was about to hear. */
+    private List<Track> unplayedAddedTracks() {
+        List<Track> added = new ArrayList<>();
+        if (isShuffle) {
+            for (Long id : shuffleIds) {
+                Integer index = indexMap.get(id);
+                if (index != null && addedIds.contains(id)) added.add(queueList.get(index));
+            }
+        } else {
+            for (Track track : queueList) if (addedIds.contains(track.getId())) added.add(track);
+        }
+        return added;
+    }
+
+    private boolean replaceQueue(List<Track> songs, Track start, List<Track> kept) {
+        if (songs == null || songs.isEmpty()) return false;
         clearRemovedAnchor();
         source = Source.MANUAL;
         sourceRevision++;
         sessionIds.clear();
         smartTrackIds.clear();
         sourceTrackIds.clear();
-        playNextIds.clear();
-        queueList.clear();
-        
-        // Use a Set to prevent duplicates efficiently
-        java.util.Set<Long> existingIds = new java.util.HashSet<>();
-        
+        java.util.Set<Long> keptIds = trackIds(kept);
+        playNextIds.retainAll(keptIds);
+        addedIds.clear();
+        addedIds.addAll(keptIds);
+
+        java.util.Set<Long> existingIds = new java.util.HashSet<>(keptIds);
+        List<Track> tracks = new ArrayList<>();
+        int startIndex = 0;
         for (Track song : songs) {
             if (song != null && !song.isContainer() && existingIds.add(song.getId())) {
-                queueList.add(song);
+                if (start != null && song.getId() == start.getId()) startIndex = tracks.size();
+                tracks.add(song);
             }
         }
-        
-        currentIndex = 0;
-        playbackIndex = 0;
-        
+        tracks.addAll(Math.min(startIndex + 1, tracks.size()), kept);
+        queueList.clear();
+        queueList.addAll(tracks);
+
+        currentIndex = startIndex;
+        playbackIndex = startIndex;
+
         rebuildIndexMap();
-        
+
         // Save the entire list to the DB in one shot
         try {
             dbHelper.savePlayingQueue(queueList);
         } catch (Exception e) {
             Log.e(TAG, "Failed to persist playing queue batch", e);
         }
-        
+
         reshuffle();
+        if (isShuffle && !kept.isEmpty()) {
+            shuffleIds.removeAll(keptIds);
+            List<Long> keptOrder = new ArrayList<>();
+            for (Track track : kept) keptOrder.add(track.getId());
+            shuffleIds.addAll(Math.min(1, shuffleIds.size()), keptOrder);
+            updateShuffleOrder();
+        }
         persistSmartState();
+        return true;
     }
 
     public synchronized void enqueuePlayingQueue(List<Track> songs) {
@@ -473,6 +564,7 @@ public class QueueManager {
         for (Track song : songs) {
             if (song != null && !song.isContainer() && existingIds.add(song.getId())) {
                 queueList.add(song);
+                if (!autoFilling) addedIds.add(song.getId());
                 modified = true;
             }
         }
@@ -514,6 +606,7 @@ public class QueueManager {
             return;
         }
         playNextIds.remove(song.getId());
+        addedIds.add(song.getId());
 
         // If track is already in queue, remove it from existing position first to prevent duplicates
         int existingIndex = -1;
@@ -564,6 +657,7 @@ public class QueueManager {
         sessionIds.add(song.getId());
         smartTrackIds.remove(song.getId());
         playNextIds.add(song.getId());
+        addedIds.add(song.getId());
 
         // If track is already in queue, remove it from existing position first to prevent duplicates
         int existingIndex = -1;
@@ -636,6 +730,7 @@ public class QueueManager {
         clearRemovedAnchor();
         queueList.clear();
         playNextIds.clear();
+        addedIds.clear();
         indexMap.clear();
         if (songsInContext != null) {
             for (int i = 0; i < songsInContext.size(); i++) {
@@ -761,6 +856,7 @@ public class QueueManager {
             clearRemovedAnchor();
             queueList.clear();
             playNextIds.clear();
+            addedIds.clear();
             indexMap.clear();
             for (int i = 0; i < songs.size(); i++) {
                 Track track = songs.get(i);
@@ -797,7 +893,7 @@ public class QueueManager {
      */
     public synchronized void setCurrentTrack(Track track) {
         if (track == null) return;
-
+        addedIds.remove(track.getId());
 
         Integer idx = indexMap.get(track.getId());
         if (idx != null) {
@@ -835,6 +931,7 @@ public class QueueManager {
         playbackIndex = idx;
         currentIndex = idx;
         sessionIds.add(track.getId());
+        addedIds.remove(track.getId());
         persistSmartState();
 
         if (isShuffle && (shuffleOrder.isEmpty() || !shuffleIndexMap.containsKey(idx))) {
@@ -1211,6 +1308,7 @@ public class QueueManager {
             sessionIds.add(removed.getId());
             smartTrackIds.remove(removed.getId());
             playNextIds.remove(removed.getId());
+            addedIds.remove(removed.getId());
         }
         queueList.remove(position);
         rebuildIndexMap();
@@ -1261,6 +1359,7 @@ public class QueueManager {
         sessionIds.clear();
         smartTrackIds.clear();
         playNextIds.clear();
+        addedIds.clear();
         dbHelper.emptyPlayingQueue();
         queueList.clear();
         indexMap.clear();

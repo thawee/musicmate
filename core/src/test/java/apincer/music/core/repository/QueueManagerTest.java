@@ -206,6 +206,126 @@ public class QueueManagerTest {
         assertEquals(31, queueManager.getNextTrack().getId());
     }
 
+    private Track song(long id) { return createDummyTrack(id, "Song " + id); }
+
+    private List<Track> range(int from, int to) {
+        List<Track> tracks = new ArrayList<>();
+        for (int i = from; i <= to; i++) tracks.add(song(i));
+        return tracks;
+    }
+
+    private static List<Long> longs(long... ids) {
+        List<Long> list = new ArrayList<>();
+        for (long id : ids) list.add(id);
+        return list;
+    }
+
+    @Test
+    public void playFrom_keepsUnplayedAddedTracksRightAfterTheStartedOne() {
+        queueManager.playFrom(range(1, 3), song(1));
+        queueManager.setPlaybackTrack(song(1));
+        queueManager.addPlayingQueue(song(10));
+        queueManager.addPlayNext(song(11));
+
+        assertEquals(2, queueManager.playFrom(range(20, 23), song(21)));
+
+        assertEquals(longs(20, 21, 11, 10, 22, 23), ids(queueManager.getSongs()));
+        assertEquals(21L, queueManager.getCurrentTrack().getId());
+        assertEquals(11L, queueManager.getNextTrack().getId());
+        assertTrue(queueManager.isPlayNext(11L));
+        assertEquals(ids(queueManager.getSongs()), ids(savedQueue));
+        // Still unheard, so another tap keeps them again
+        assertEquals(2, queueManager.playFrom(range(30, 31), song(30)));
+        assertEquals(longs(30, 11, 10, 31), ids(queueManager.getSongs()));
+    }
+
+    @Test
+    public void playFrom_keepsTracksAddedToAnEmptyQueueThatNeverPlayed() {
+        queueManager.addPlayingQueue(song(10));
+        queueManager.addPlayingQueue(song(11));
+
+        assertEquals(2, queueManager.playFrom(range(1, 2), song(2)));
+        assertEquals(longs(1, 2, 10, 11), ids(queueManager.getSongs()));
+    }
+
+    @Test
+    public void playFrom_dropsAddedTracksThatPlayedOrWereRemoved() {
+        queueManager.playFrom(range(1, 2), song(1));
+        queueManager.enqueuePlayingQueue(range(10, 12));
+        queueManager.setPlaybackTrack(song(10));
+        queueManager.removeTrackById(11);
+
+        assertEquals(1, queueManager.playFrom(range(1, 2), song(1)));
+        assertEquals(longs(1, 12, 2), ids(queueManager.getSongs()));
+    }
+
+    @Test
+    public void playFrom_doesNotRepeatAddedTracksFoundInTheNewList() {
+        queueManager.addPlayingQueue(song(3));
+        queueManager.addPlayingQueue(song(2));
+
+        // 2 is started, so only 3 is kept; it moves up from its place in the list
+        assertEquals(1, queueManager.playFrom(range(1, 4), song(2)));
+        assertEquals(longs(1, 2, 3, 4), ids(queueManager.getSongs()));
+        assertEquals(2L, queueManager.getCurrentTrack().getId());
+    }
+
+    @Test
+    public void playFrom_playsAddedTracksFirstInShuffle() {
+        queueManager.setShuffle(true);
+        queueManager.addPlayNext(song(200));
+
+        queueManager.playFrom(range(1, 50), song(25));
+
+        assertEquals(200L, queueManager.getNextTrack().getId());
+        java.util.Set<Long> heard = new java.util.HashSet<>();
+        for (Track next = queueManager.getCurrentTrack(); next != null; next = queueManager.getNextTrack()) {
+            assertTrue(heard.add(next.getId()));
+            queueManager.setPlaybackTrack(next);
+        }
+        assertEquals(51, heard.size());
+    }
+
+    @Test
+    public void addedTracksAreStillKeptAfterARestart() {
+        queueManager.playFrom(range(1, 2), song(1));
+        queueManager.setPlaybackTrack(song(1));
+        queueManager.addPlayingQueue(song(10));
+
+        QueueManager reopened = new QueueManager(repository);
+        assertEquals(1, reopened.playFrom(range(20, 21), song(20)));
+        assertEquals(longs(20, 10, 21), ids(reopened.getSongs()));
+    }
+
+    @Test
+    public void restoreAround_continuesTheOldQueueAfterTheSongPlayingNow() {
+        queueManager.playFrom(range(1, 3), song(1));
+        queueManager.setPlaybackTrack(song(1));
+        queueManager.addPlayNext(song(10));
+        QueueManager.Snapshot before = queueManager.snapshot();
+        queueManager.playFrom(range(20, 21), song(20));
+        queueManager.setPlaybackTrack(song(20));
+
+        queueManager.restoreAround(before, song(20));
+
+        assertEquals(longs(1, 20, 10, 2, 3), ids(queueManager.getSongs()));
+        assertEquals(10L, queueManager.getNextTrack().getId());
+        assertTrue(queueManager.isPlayNext(10L));
+    }
+
+    @Test
+    public void restoreAround_putsANeverStartedQueueAfterTheSongPlayingNow() {
+        queueManager.addPlayingQueue(song(10));
+        queueManager.addPlayingQueue(song(11));
+        QueueManager.Snapshot before = queueManager.snapshot();
+        queueManager.playFrom(range(1, 2), song(1));
+
+        queueManager.restoreAround(before, song(1));
+
+        assertEquals(longs(1, 10, 11), ids(queueManager.getSongs()));
+        assertEquals(10L, queueManager.getNextTrack().getId());
+    }
+
     /** The whole library queued by hand, playing track 1, with track 50 put next. */
     private List<Track> fullLibraryQueue() throws Exception {
         List<Track> library = new ArrayList<>();

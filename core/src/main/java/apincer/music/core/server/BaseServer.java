@@ -912,8 +912,7 @@ public class BaseServer {
                 }
 
                 // Set the queue in the repository and load it into the playback service
-                //tagRepos.savePlayingQueue(songsInContext);
-                getQueueManager().savePlayingQueue(songsInContext);
+                getQueueManager().playFrom(songsInContext, songToPlay);
                 playbackService.playSong(songToPlay);
 
             } catch (NumberFormatException e) {

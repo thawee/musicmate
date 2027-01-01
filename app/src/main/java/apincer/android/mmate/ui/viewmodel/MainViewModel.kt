@@ -9,6 +9,7 @@ import apincer.music.core.model.SearchResultStats
 import apincer.music.core.model.Track
 import apincer.music.core.playback.spi.PlaybackService
 import apincer.music.core.repository.FileRepository
+import apincer.music.core.repository.QueueManager
 import apincer.music.core.repository.TagRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CoroutineDispatcher
@@ -29,7 +30,7 @@ import javax.inject.Inject
 /** A failed play request: the message to show, and how to repeat it with a connected service. */
 class PlaybackProblem(@StringRes val message: Int, val retry: ((PlaybackService) -> Unit)?)
 
-class PlaybackNotice(@PluralsRes val message: Int, val count: Int)
+class PlaybackNotice(@PluralsRes val message: Int, val count: Int, val undo: ((PlaybackService) -> Unit)? = null)
 
 @HiltViewModel
 class MainViewModel(
@@ -260,8 +261,10 @@ class MainViewModel(
                 val songsToPlay = items.filter { !it.isContainer }
                 if (songsToPlay.isNotEmpty()) {
                     val queue = playbackService.queueManager
+                    val before = queue.snapshot()
+                    var kept = 0
                     if (!enqueueOnly) {
-                        queue.setPlayingQueue(songsToPlay)
+                        kept = queue.playFrom(songsToPlay, songsToPlay[0])
                     } else {
                         queue.enqueuePlayingQueue(songsToPlay)
                     }
@@ -280,7 +283,7 @@ class MainViewModel(
                     val totalDurationStr = if (totalSec > 0) StringUtils.formatDuration(totalSec.toDouble(), true) else ""
                     withContext(Dispatchers.Main) {
                         MainScaffoldState.updateQueue(ArrayList(allQueueSongs), playingKey, totalDurationStr)
-                        playbackNotice.value = PlaybackNotice(
+                        playbackNotice.value = if (kept > 0) keptNotice(kept, before) else PlaybackNotice(
                             if (enqueueOnly) R.plurals.notice_tracks_queued else R.plurals.notice_tracks_playing,
                             songsToPlay.size)
                     }
@@ -299,6 +302,24 @@ class MainViewModel(
                     }
                 }
             }
+        }
+    }
+
+    /** Says the user's added songs survived starting another list, and offers the old queue back. */
+    private fun keptNotice(kept: Int, before: QueueManager.Snapshot) =
+        PlaybackNotice(R.plurals.notice_added_songs_kept, kept) { service ->
+            viewModelScope.launch(ioDispatcher) {
+                val queue = service.queueManager
+                queue.restoreAround(before, service.nowPlayingSong)
+                showQueue(queue.songs ?: emptyList(), service.nowPlayingSong?.uniqueKey)
+            }
+        }
+
+    private suspend fun showQueue(songs: List<Track>, playingKey: String?) {
+        val totalSec = songs.sumOf { (if (it.audioDuration > 0) it.audioDuration else 0.0).toLong() }
+        val totalDuration = if (totalSec > 0) StringUtils.formatDuration(totalSec.toDouble(), true) else ""
+        withContext(Dispatchers.Main) {
+            MainScaffoldState.updateQueue(ArrayList(songs), playingKey, totalDuration)
         }
     }
 
@@ -324,7 +345,8 @@ class MainViewModel(
                         ?: throw IllegalStateException("Selected track is no longer in the library")
                 } ?: if (queue.isShuffle) songsToPlay.random() else songsToPlay[0]
 
-                queue.setPlayingQueue(songsToPlay)
+                val before = queue.snapshot()
+                val kept = queue.playFrom(songsToPlay, targetTrack)
 
                 withContext(Dispatchers.Main) {
                     playbackService.playSong(targetTrack)
@@ -337,6 +359,7 @@ class MainViewModel(
                 val totalDurationStr = if (totalSec > 0) StringUtils.formatDuration(totalSec.toDouble(), true) else ""
                 withContext(Dispatchers.Main) {
                     MainScaffoldState.updateQueue(ArrayList(allQueueSongs), playingKey, totalDurationStr)
+                    if (kept > 0) playbackNotice.value = keptNotice(kept, before)
                 }
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 throw cancelled

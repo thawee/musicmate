@@ -281,6 +281,10 @@
         <item quantity="one">Playing %d track</item>
         <item quantity="other">Playing %d tracks</item>
     </plurals>
+    <plurals name="notice_added_songs_kept">
+        <item quantity="one">The song you added plays next</item>
+        <item quantity="other">Your %d added songs play next</item>
+    </plurals>
     <plurals name="notice_tracks_queued">
         <item quantity="one">Added %d track to queue</item>
         <item quantity="other">Added %d tracks to queue</item>

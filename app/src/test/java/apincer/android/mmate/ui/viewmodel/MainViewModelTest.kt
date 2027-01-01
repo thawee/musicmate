@@ -188,7 +188,7 @@ class MainViewModelTest {
         val queue = mockk<apincer.music.core.repository.QueueManager>(relaxed = true)
         var queued: List<Track> = emptyList()
         every { service.queueManager } returns queue
-        every { queue.setPlayingQueue(any()) } answers { queued = firstArg(); Unit }
+        every { queue.playFrom(any(), any()) } answers { queued = firstArg(); 0 }
         every { queue.songs } answers { queued }
 
         viewModel.playCurrentResults(allTracks[20], service)
@@ -213,7 +213,7 @@ class MainViewModelTest {
         var queued: List<Track> = emptyList()
         every { service.queueManager } returns queue
         every { service.playSong(any()) } answers { started += firstArg<Track>(); Unit }
-        every { queue.setPlayingQueue(any()) } answers { queued = firstArg(); Unit }
+        every { queue.playFrom(any(), any()) } answers { queued = firstArg(); 0 }
         every { queue.songs } answers { queued }
 
         every { queue.isShuffle } returns false
@@ -229,6 +229,38 @@ class MainViewModelTest {
         }
         assertEquals(allTracks, queued)
         assertTrue(started.drop(1).any { it != allTracks[0] })
+    }
+
+    @Test
+    fun quickPlayOffersUndoOnlyWhenAddedSongsWereKept() = runTest(testDispatcher) {
+        val criteria = SearchCriteria(SearchCriteria.TYPE.LIBRARY)
+        val library = tracks(1, 3)
+        every { tagRepository.findMusic(criteria, 0L, 500L) } returns library
+        every { tagRepository.findMusic(criteria, 0L, Long.MAX_VALUE) } returns library
+        viewModel.loadMusicItems(criteria)
+        advanceUntilIdle()
+        val service = mockk<apincer.music.core.playback.spi.PlaybackService>(relaxed = true)
+        val queue = mockk<apincer.music.core.repository.QueueManager>(relaxed = true)
+        val before = mockk<apincer.music.core.repository.QueueManager.Snapshot>()
+        every { service.queueManager } returns queue
+        every { service.nowPlayingSong } returns library[1]
+        every { queue.snapshot() } returns before
+        every { queue.songs } returns library
+
+        every { queue.playFrom(any(), any()) } returns 0
+        viewModel.playCurrentResults(library[1], service)
+        advanceUntilIdle()
+        assertEquals(null, viewModel.playbackNotice.value)
+
+        every { queue.playFrom(any(), any()) } returns 2
+        viewModel.playCurrentResults(library[1], service)
+        advanceUntilIdle()
+        val notice = viewModel.playbackNotice.value!!
+        assertEquals(2, notice.count)
+
+        notice.undo!!.invoke(service)
+        advanceUntilIdle()
+        verify(exactly = 1) { queue.restoreAround(before, library[1]) }
     }
 
     @Test

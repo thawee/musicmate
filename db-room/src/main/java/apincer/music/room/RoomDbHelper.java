@@ -70,17 +70,8 @@ public class RoomDbHelper implements DbHelper {
             String where = whereAndArgs[0];
             Object[] args = java.util.Arrays.copyOfRange(whereAndArgs, 1, whereAndArgs.length);
 
-            String sql;
-            boolean dedup = needsGroupDedup(criteria);
-            if (dedup) {
-                String inner = "SELECT fileSize, audioDuration FROM musictag"
-                        + (where.isEmpty() ? "" : " WHERE " + where)
-                        + " GROUP BY title, artist";
-                sql = "SELECT COUNT(*) as cnt, SUM(fileSize) as totalSize, SUM(audioDuration) as totalDuration FROM (" + inner + ")";
-            } else {
-                sql = "SELECT COUNT(*) as cnt, SUM(fileSize) as totalSize, SUM(audioDuration) as totalDuration FROM musictag"
-                        + (where.isEmpty() ? "" : " WHERE " + where);
-            }
+            String sql = "SELECT COUNT(*) as cnt, SUM(fileSize) as totalSize, SUM(audioDuration) as totalDuration FROM musictag"
+                    + (where.isEmpty() ? "" : " WHERE " + where);
             SearchStats s = trackDao.getStatsByRawQuery(new SimpleSQLiteQuery(sql, args));
             if (s == null) return new SearchResultStats(0, 0, 0.0);
             return new SearchResultStats((int) s.cnt, s.totalSize, s.totalDuration);
@@ -396,6 +387,9 @@ public class RoomDbHelper implements DbHelper {
 
     @Override
     public List<Track> findByArtist(String name, long firstResult, long maxResults) {
+        if (StringUtils.UNKNOWN_ARTIST.equals(name)) {
+            return new ArrayList<>(trackDao.findWithoutArtist(name, firstResult, maxResults <= 0 ? -1 : maxResults));
+        }
         return new ArrayList<>(trackDao.findByArtist(name, firstResult, maxResults <= 0 ? -1 : maxResults));
     }
 
@@ -619,9 +613,10 @@ public class RoomDbHelper implements DbHelper {
         for (ArtistStats s : trackDao.getArtistStats()) {
             String artistField = s.artist != null ? s.artist.trim() : "";
             String[] parts = ARTIST_SPLIT.split(artistField);
+            if (artistField.isEmpty()) parts = new String[]{StringUtils.UNKNOWN_ARTIST};
             for (String part : parts) {
                 part = part.trim();
-                if (part.isEmpty()) part = "";
+                if (part.isEmpty()) continue;
                 AudioTag item = artistMap.getOrDefault(part, new AudioTag(SearchCriteria.TYPE.ARTIST, part));
                 item.setChildCount(item.getChildCount() + s.cnt);
                 item.setAudioDuration(item.getAudioDuration() + s.dur);
@@ -689,13 +684,7 @@ public class RoomDbHelper implements DbHelper {
                 String prefix = fText.endsWith("/") ? fText : fText + "/";
                 return new String[]{"path LIKE ?", prefix + "%"};
             } else if (Constants.FILTER_TYPE_ARTIST.equalsIgnoreCase(fType)) {
-                return new String[]{
-                    "artist = ? OR artist LIKE ? OR artist LIKE ? OR artist LIKE ?",
-                    fText,
-                    fText + ",%",
-                    "%," + fText,
-                    "%," + fText + ",%"
-                };
+                return artistWhere(fText);
             } else if (Constants.FILTER_TYPE_ALBUM.equalsIgnoreCase(fType)) {
                 return new String[]{"album = ?", fText};
             } else if (Constants.FILTER_TYPE_GENRE.equalsIgnoreCase(fType)) {
@@ -722,14 +711,7 @@ public class RoomDbHelper implements DbHelper {
             case ARTIST:
                 kw = criteria.getKeyword();
                 if (kw == null || kw.isEmpty()) return new String[]{""};
-                // Match exact or within comma-separated multi-artist field
-                return new String[]{
-                    "artist = ? OR artist LIKE ? OR artist LIKE ? OR artist LIKE ?",
-                    kw,
-                    kw + ",%",
-                    "%," + kw,
-                    "%," + kw + ",%"
-                };
+                return artistWhere(kw);
 
             case SOUND_GRADE:
                 kw = criteria.getKeyword();
@@ -758,10 +740,15 @@ public class RoomDbHelper implements DbHelper {
         }
     }
 
-    private boolean needsGroupDedup(SearchCriteria criteria) {
-        if (criteria.getType() == SearchCriteria.TYPE.ARTIST && criteria.getKeyword() != null && !criteria.getKeyword().isEmpty()) return true;
-        if (criteria.getType() == SearchCriteria.TYPE.GENRE  && criteria.getKeyword() != null && !criteria.getKeyword().isEmpty()) return true;
-        return false;
+    /** The same match as {@link TrackDao#findByArtist}: the whole field, or one of its comma-separated names. */
+    private static String[] artistWhere(String name) {
+        if (StringUtils.UNKNOWN_ARTIST.equals(name)) {
+            return new String[]{"TRIM(IFNULL(artist, '')) IN ('', ?)", name};
+        }
+        return new String[]{
+                "artist = ? OR artist LIKE ? OR artist LIKE ? OR artist LIKE ? OR artist LIKE ? OR artist LIKE ?",
+                name, name + ",%", "%," + name, "%, " + name, "%," + name + ",%", "%, " + name + ",%"
+        };
     }
 
     @Override

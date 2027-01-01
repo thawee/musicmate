@@ -600,8 +600,11 @@ public class MainActivity extends AppCompatActivity implements apincer.android.m
         });
         viewModel.playbackNotice.observe(this, notice -> {
             if (notice != null) {
+                kotlin.jvm.functions.Function1<PlaybackService, kotlin.Unit> undo = notice.getUndo();
                 MainScaffoldState.get().getPlaybackMessage().setValue(new apincer.android.mmate.ui.compose.PlaybackMessage(
-                        getResources().getQuantityString(notice.getMessage(), notice.getCount(), notice.getCount()), null, null));
+                        getResources().getQuantityString(notice.getMessage(), notice.getCount(), notice.getCount()),
+                        undo == null ? null : getString(R.string.queue_undo),
+                        undo == null ? null : () -> withPlaybackService(undo::invoke)));
                 viewModel.playbackNotice.setValue(null);
             }
         });
@@ -718,8 +721,10 @@ public class MainActivity extends AppCompatActivity implements apincer.android.m
                 : ((stats != null) ? stats.getTotalCount() : apincer.android.mmate.ui.compose.ListInterop.getTracks().size());
         double totalDuration = hasActiveFilter ? apincer.android.mmate.ui.compose.ListInterop.getTracks().stream().mapToDouble(Track::getAudioDuration).sum() : ((stats != null) ? stats.getTotalDuration() : apincer.android.mmate.ui.compose.ListInterop.getTracks().stream().mapToDouble(Track::getAudioDuration).sum());
 
+        boolean allSongs = SearchCriteria.TYPE.LIBRARY.equals(type)
+                && (isEmpty(currentCriteria.getKeyword()) || Constants.TITLE_ALL_SONGS.equals(currentCriteria.getKeyword()));
         String statText = "";
-        if (!isEmpty(currentCriteria.getKeyword())) {
+        if (!allSongs && !isEmpty(currentCriteria.getKeyword())) {
             if (count > 0) {
                 statText = StringUtils.formatSongSize(count) + (count == 1 ? " Song" : " Songs");
             }
@@ -749,8 +754,10 @@ public class MainActivity extends AppCompatActivity implements apincer.android.m
             }
         }
 
-        // Name the active filter first ("Artist: Queen • 21 Tracks") so it survives truncation.
-        String filterLabel = hasActiveFilter ? getFilterLabel() : "";
+        // Name the filter or the open list first ("Artist: Queen • 21 Tracks") so it survives truncation.
+        // Search looks through the whole library, so it has no list name.
+        String filterLabel = hasActiveFilter ? getFilterLabel()
+                : allSongs || currentCriteria.isSearchMode() ? "" : getOpenListName();
         if (!isEmpty(filterLabel)) {
             statText = isEmpty(statText) ? filterLabel : filterLabel + SYMBOL_ENC_SEP + statText;
         }
@@ -762,13 +769,22 @@ public class MainActivity extends AppCompatActivity implements apincer.android.m
                 openPlaylist != null ? openPlaylist.getUuid() : null);
         apincer.android.mmate.ui.compose.MainScaffoldState.updatePlaylistOverview(
                 SearchCriteria.TYPE.PLAYLIST.equals(type) && isEmpty(currentCriteria.getKeyword()));
-        apincer.android.mmate.ui.compose.MainScaffoldState.updateBackVisible(hasActiveFilter || currentCriteria.isSearchMode()
-                || !SearchCriteria.TYPE.LIBRARY.equals(type) || !isEmpty(currentCriteria.getKeyword()));
+        apincer.android.mmate.ui.compose.MainScaffoldState.updateBackVisible(
+                hasActiveFilter || currentCriteria.isSearchMode() || !allSongs);
     }
 
     /** "22.9 Days of Music": a bare "22.9 Days" did not read as total playing time. */
     private static String playtimeLabel(double totalSeconds) {
         return StringUtils.formatDuration(totalSeconds, true) + " of Music";
+    }
+
+    /** The name of the opened list as the menu or its card shows it; empty for an overview such as Artists. */
+    private String getOpenListName() {
+        String keyword = currentCriteria.getKeyword();
+        if (isEmpty(keyword)) return "";
+        if (Constants.TITLE_DUPLICATE.equals(keyword)) return getString(R.string.nav_similar_tracks);
+        if (Constants.TITLE_INCOMING_SONGS.equals(keyword)) return getString(R.string.nav_incoming_tracks);
+        return StringUtils.truncate(keyword, 38, StringUtils.TruncateType.SUFFIX);
     }
 
     private String getFilterLabel() {

@@ -105,6 +105,8 @@ Open **Music Center**, then **Queue**.
 
 **Play Next** and anything you add yourself always come before automatic suggestions. Songs added with Play Next show a badge in the queue, which stays after you close and reopen the app.
 
+**Starting other music keeps what you added.** When you tap a song or play an artist, genre or playlist, its songs replace the queue. Songs you added yourself and have not heard yet stay, and play right after the song you started. **Undo** in the message puts the previous queue back. To empty the queue completely, use **clear the queue**.
+
 **Automatic sources.** The row of buttons under the header decides what MusicMate adds when the queue runs low.
 
 | Source | What it adds |
@@ -118,7 +120,7 @@ Open **Music Center**, then **Queue**.
 
 An automatic source keeps up to 20 songs ready, adds them without interrupting what is playing, and never adds a song you removed. Shuffle and repeat stay off so the order is predictable. When there is nothing left to add, the queue says so instead of starting over.
 
-**Loading a playlist** offers three choices: **Play All** replaces the queue and starts playing, **+ Queue** adds the playlist to the end, and **Auto** makes it the automatic source.
+**Loading a playlist** offers three choices: **Play All** starts the playlist and keeps the songs you added, as above, **+ Queue** adds the playlist to the end, and **Auto** makes it the automatic source.
 
 Your queue, source and current song are kept when you close the app. Playback does not resume on its own.
 

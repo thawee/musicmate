@@ -313,7 +313,7 @@ fun QueuePage(
                 }
                 if (playableTracks.isNotEmpty()) {
                     withContext(Dispatchers.IO) {
-                        manager.setPlayingQueue(playableTracks)
+                        manager.playFrom(playableTracks, playableTracks[0])
                     }
                     source = manager.source
                     state.updateTracks(manager.songs.toList())

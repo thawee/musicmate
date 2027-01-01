@@ -2,10 +2,7 @@ package apincer.android.mmate.utils
 
 import android.content.Context
 import android.content.SharedPreferences
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -17,9 +14,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.runtime.toMutableStateList
@@ -28,7 +23,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import apincer.android.mmate.R
@@ -51,18 +45,17 @@ object GestureHints {
 
     enum class HintType(
         val key: String,
-        val title: String,
         val message: String,
         val iconRes: Int
     ) {
-        TRACK_TAP(KEY_TRACK_TAP, "Tap to Play", "Tap any song to play it instantly", R.drawable.ic_baseline_play_arrow_24),
-        ART_TAP(KEY_ART_TAP, "Tap Artwork", "Tap album artwork for quick play", R.drawable.ic_album_black_24dp),
-        LONG_PRESS(KEY_LONG_PRESS, "Long Press", "Long-press a song to select several for batch editing", R.drawable.ic_baseline_edit_note_24),
-        TRACK_TAP_EDIT(KEY_TRACK_TAP_EDIT, "Tap to Open", "Tap a song to see its details and edit its tags", R.drawable.ic_baseline_edit_note_24),
-        LONG_PRESS_DETAILS(KEY_LONG_PRESS_DETAILS, "Long Press", "Long-press a song to see its details and edit its tags", R.drawable.ic_baseline_edit_note_24),
-        SWIPE_QUEUE(KEY_SWIPE_QUEUE, "Swipe to Remove", "Swipe queue items left/right to remove", R.drawable.rounded_delete_24),
-        DRAG_REORDER(KEY_DRAG_REORDER, "Drag to Reorder", "Drag the handle to reorder queue", R.drawable.rounded_drag_indicator_24),
-        DOUBLE_TAP_FLIP(KEY_DOUBLE_TAP_FLIP, "Double Tap Artwork", "Double-tap Now Playing artwork for audio specs", R.drawable.ic_baseline_playlist_play_24);
+        TRACK_TAP(KEY_TRACK_TAP, "Tap any song to play it instantly", R.drawable.ic_baseline_play_arrow_24),
+        ART_TAP(KEY_ART_TAP, "Tap album artwork for quick play", R.drawable.ic_album_black_24dp),
+        LONG_PRESS(KEY_LONG_PRESS, "Long-press a song to select several for batch editing", R.drawable.ic_baseline_edit_note_24),
+        TRACK_TAP_EDIT(KEY_TRACK_TAP_EDIT, "Tap a song to see its details and edit its tags", R.drawable.ic_baseline_edit_note_24),
+        LONG_PRESS_DETAILS(KEY_LONG_PRESS_DETAILS, "Long-press a song to see its details and edit its tags", R.drawable.ic_baseline_edit_note_24),
+        SWIPE_QUEUE(KEY_SWIPE_QUEUE, "Swipe queue items left/right to remove", R.drawable.rounded_delete_24),
+        DRAG_REORDER(KEY_DRAG_REORDER, "Drag the handle to reorder queue", R.drawable.rounded_drag_indicator_24),
+        DOUBLE_TAP_FLIP(KEY_DOUBLE_TAP_FLIP, "Double-tap Now Playing artwork for audio specs", R.drawable.ic_baseline_playlist_play_24);
 
         companion object {
             fun fromKey(key: String): HintType? = values().firstOrNull { it.key == key }
@@ -93,12 +86,14 @@ object GestureHints {
         return remember(hints) { hints.filter { !hasShown(context, it) }.toMutableStateList() }
     }
 
+    /** All pending hints on one card with one Dismiss, so the list itself stays in view. */
     @Composable
-    fun GestureHintCard(
-        hint: HintType,
-        onDismiss: () -> Unit,
+    fun GestureHintBanner(
+        pending: SnapshotStateList<HintType>,
         modifier: Modifier = Modifier
     ) {
+        val context = LocalContext.current
+        if (pending.isEmpty()) return
         Card(
             modifier = modifier
                 .fillMaxWidth()
@@ -111,74 +106,43 @@ object GestureHints {
         ) {
             Row(
                 modifier = Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp, end = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(
-                    painter = painterResource(id = hint.iconRes),
-                    contentDescription = null,
-                    tint = Color(0xFFFFB300),
-                    modifier = Modifier.size(24.dp)
-                )
                 // weight, not fillMaxWidth: the text must leave room for the Dismiss button
                 Column(
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Text(
-                        text = hint.title,
-                        color = Color.White,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = hint.message,
-                        color = Color(0xFFBDBDBD),
-                        fontSize = 12.sp
-                    )
+                    pending.forEach { hint ->
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Icon(
+                                painter = painterResource(id = hint.iconRes),
+                                contentDescription = null,
+                                tint = Color(0xFFFFB300),
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = hint.message,
+                                color = Color(0xFFBDBDBD),
+                                fontSize = 12.sp,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
                 }
-                IconButton(onClick = onDismiss) {
+                IconButton(onClick = {
+                    pending.forEach { markShown(context, it) }
+                    pending.clear()
+                }) {
                     Icon(
                         painter = painterResource(id = R.drawable.round_close_24),
-                        contentDescription = "Dismiss",
+                        contentDescription = "Dismiss tips",
                         tint = Color(0xFF9E9E9E)
                     )
                 }
-            }
-        }
-    }
-
-    @Composable
-    fun GestureHintBanner(
-        pending: SnapshotStateList<HintType>,
-        modifier: Modifier = Modifier
-    ) {
-        val context = LocalContext.current
-        if (pending.isEmpty()) return
-        Column(
-            modifier = modifier.fillMaxWidth()
-        ) {
-            pending.toList().forEach { hint ->
-                key(hint) {
-                    GestureHintCard(hint = hint, onDismiss = {
-                        markShown(context, hint)
-                        pending.remove(hint)
-                    })
-                }
-            }
-            TextButton(
-                onClick = {
-                    pending.forEach { markShown(context, it) }
-                    pending.clear()
-                },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 8.dp)
-            ) {
-                Text(
-                    text = "Don't show these tips again",
-                    color = Color(0xFF9E9E9E),
-                    fontSize = 12.sp
-                )
             }
         }
     }

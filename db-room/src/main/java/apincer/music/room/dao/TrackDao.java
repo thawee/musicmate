@@ -106,6 +106,10 @@ public interface TrackDao {
     @Query("SELECT * FROM musictag WHERE artist = :name OR artist LIKE :name || ',%' OR artist LIKE '%, ' || :name OR artist LIKE '%,' || :name OR artist LIKE '%,' || :name || ',%' OR artist LIKE '%, ' || :name || ',%' ORDER BY album ASC, CAST(track AS INTEGER) ASC, title ASC, id ASC LIMIT :maxResults OFFSET :firstResult")
     List<TrackEntity> findByArtist(String name, long firstResult, long maxResults);
 
+    /** Tracks with no artist, or tagged with the {@code placeholder} the artist list shows for them. */
+    @Query("SELECT * FROM musictag WHERE TRIM(IFNULL(artist, '')) IN ('', :placeholder) ORDER BY album ASC, CAST(track AS INTEGER) ASC, title ASC, id ASC LIMIT :maxResults OFFSET :firstResult")
+    List<TrackEntity> findWithoutArtist(String placeholder, long firstResult, long maxResults);
+
     @Query("SELECT * FROM musictag WHERE album = :album AND (albumArtist = :albumArtist OR artist = :albumArtist) ORDER BY CAST(track AS INTEGER) ASC, title ASC, id ASC LIMIT :maxResults OFFSET :firstResult")
     List<TrackEntity> findByAlbumAndAlbumArtist(String album, String albumArtist, long firstResult, long maxResults);
 
