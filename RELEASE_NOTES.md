@@ -1,13 +1,15 @@
-# MusicMate 3.41.0
+# MusicMate 3.41.1
 
-**The media server works on your phone's hotspot again.** If you turned the hotspot on while MusicMate was open, the Start button stayed disabled. The Server tab now follows the hotspot and Wi-Fi as you switch them. If you start the server before any network is on, it waits and starts by itself.
+**Songs you added stay in the queue.** Before, tapping any song erased everything you had added with **Play Next** or **Add to Queue**. Now the songs you have not heard yet play right after the one you tapped. A message tells you, and **Undo** puts the previous queue back.
 
-**Hotspots on more phones.** Some phones give the hotspot a name MusicMate did not know. The server then showed as running, but no device could connect. MusicMate now serves on any local network, and tells you if the server cannot start.
+**Songs without an artist can be found.** They had a nameless card under Artists that did not open. They are now under **Unknown Artist**.
 
-**Update from inside the app.** Open **Settings** and go to **App update**. MusicMate finds the newest release on GitHub and downloads it when you tap **Download**. It checks that the file is complete and signed with the same key, and Android asks you before it installs. MusicMate also looks once a day when you open it. You can turn that off in the same place.
+**Clearer lists.** Similar Tracks, Incoming Tracks and every opened artist, genre or playlist show their name at the top. The song count now matches the list. The menu button comes back when you return to the main list.
 
-**Install this version by hand.** Older versions have no updater, so download the APK below one last time. Later versions can install from Settings.
+**Smaller tips.** The tips are one small card on the main list, and no longer push search results down.
 
-**Validation.** All unit tests passed for both app variants. The hotspot cases and a complete update were checked on an Android 14 emulator. They have not been checked on a phone yet.
+**Updating.** From 3.41.0, open **Settings** and go to **App update**. From older versions, download the APK below.
 
-Version code 180. See [CHANGELOG.md](https://github.com/thawee/musicmate/blob/v3.41.0/CHANGELOG.md) for details.
+**Validation.** All unit tests passed for both app variants. Each change was checked on an Android 14 emulator with a small test library. They have not been checked on a phone or with a network player yet.
+
+Version code 181. See [CHANGELOG.md](https://github.com/thawee/musicmate/blob/v3.41.1/CHANGELOG.md) for details.

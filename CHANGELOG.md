@@ -11,6 +11,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Lazy FLAC allocation:** Deferred audio workspace creation remains excluded from 3.23.0 because prior phone latency/memory results were mixed. Source snapshots and measurements are preserved in PERFORMANCE.md section 14.
 - **Request parser/copy experiment:** The combined framing-validation and copy-reduction change remains excluded from 3.23.0 after higher phone seek maxima. The existing release parser is retained; see PERFORMANCE.md section 13.
 
+## [3.41.1] - 2027-01-01
+
+### Changed
+- **Songs you added stay in the queue:** Tapping a song, or playing an artist, genre or playlist, no longer erases songs you added with Play Next or Add to Queue. The ones you have not heard yet play right after the song you started. A message says so and offers Undo, which puts the previous queue back.
+- Similar Tracks, Incoming Tracks and an opened artist, genre, playlist or quality list show their name next to the song count.
+- The tips are one small card with one Dismiss button, and appear only on the main list instead of also above search results and artists.
+
+### Fixed
+- Songs without an artist had a nameless card under Artists that could not be opened or played. They are now under "Unknown Artist".
+- The song count and play time of an opened artist or genre left out songs with the same title, and songs that credit several artists.
+- The main list kept a Back arrow instead of the menu button after you returned to it.
+
 ## [3.41.0] - 2027-01-01
 
 ### Added
