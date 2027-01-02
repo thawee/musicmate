@@ -11,6 +11,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Lazy FLAC allocation:** Deferred audio workspace creation remains excluded from 3.23.0 because prior phone latency/memory results were mixed. Source snapshots and measurements are preserved in PERFORMANCE.md section 14.
 - **Request parser/copy experiment:** The combined framing-validation and copy-reduction change remains excluded from 3.23.0 after higher phone seek maxima. The existing release parser is retained; see PERFORMANCE.md section 13.
 
+## [3.41.2] - 2027-01-02
+
+### Fixed
+- **Safer editing and audio tests:** Headphone tests and speaker calibration sweeps pause music and hold audio focus so playback does not interfere. Tag Editor keeps unsaved changes consistent across tab switches and screen rotation, refreshes Song and Tech Info after edits, lets you clear fields across multiple songs, stages Auto-Tag covers properly through folder permissions, and locks batch file dialogs while running.
+- **Metadata and storage protection:** Rescans keep DR and MQA details, concurrent file writes run one at a time, batch moves run sequentially, and duplicate cross-volume moves without folder permission are blocked. Removing a music folder prunes its tracks, the SD card picker and unused folder grants are handled cleanly, playlist export reads through the storage layer, and Play builds prompt for folder access when needed.
+- **Audio and DSP consistency:** Unconsented USB DACs stay bit-exact, ReplayGain allows positive boost when Prevent Clipping is off, Louder at speed stays active for bound or calibrated cars (requesting Bluetooth Connect permission where needed), Android Auto/mixed-route/speaker Crossfeed works reliably, and car auto-play and cold-start resume no longer trip over the DLNA startup placeholder.
+- **Queue, MediaSession and server fixes:** Restored Listen-mode Select menu, FIFO smart queuing, swipe-Undo, drag-reorder under shuffle, queue persistence and refresh, and Undo notices. Trusted controllers can seek again through MediaSession, shuffle/repeat/pending resume route properly, HTTP HEAD no longer hijacks playback requests, WebUI resume/repeat work properly, and UPnP recovers cleanly from offline, stop, restart, and deleted songs.
+- **Navigation and library browsing:** Fixed search vs. filter precedence and Back order, made the wide-screen rail menu open the drawer with drawer-first Back, loaded real tracks in Smart Playlist Live Match, fixed mood filtering in Playlists, artist-aware Similar Tracks stats, filtered header counts, FastScrollbar spacing, and Related Tracks empty states.
+- **UX and platform polish:** Playback snackbars now appear in the topmost active window; fixed Fullscreen Studio controls, Back handling, queue highlight, and Manual switch; fixed idle Now Playing controls and in-place Queue jump; hid active MateTune controls on DLNA; preferred the active media route in Audio Output Helper; synced Volume Leveling preferences; defaulted new headphone bindings to Neutral (keeping legacy migration) and allowed deleting any saved profile; added a car calibration link in Settings and live USB mic refresh; improved Play permission UI, Play Pro restore/cold-start purchases, and GitHub updater Failed/Ready/Cancel states.
+- **Background services:** Replaced non-playback `startForegroundService` calls to prevent foreground service start crashes.
+
 ## [3.41.1] - 2027-01-01
 
 ### Changed

@@ -1,15 +1,15 @@
-# MusicMate 3.41.1
+# MusicMate 3.41.2
 
-**Songs you added stay in the queue.** Before, tapping any song erased everything you had added with **Play Next** or **Add to Queue**. Now the songs you have not heard yet play right after the one you tapped. A message tells you, and **Undo** puts the previous queue back.
+**Safer tag editing, storage and audio tests.** Headphone tests and speaker calibration sweeps now pause playback and hold audio focus. Tag Editor keeps edits consistent across tab switches and rotation, protects batch file operations while busy, preserves DR/MQA metadata across rescans, serializes concurrent writes, and blocks ungranted cross-volume duplicate moves.
 
-**Songs without an artist can be found.** They had a nameless card under Artists that did not open. They are now under **Unknown Artist**.
+**More reliable audio, DSP and car playback.** Unconsented USB DACs stay bit-exact, ReplayGain supports positive boost when Prevent Clipping is off, Louder at speed works reliably for bound or calibrated cars, Crossfeed behaves properly across Android Auto and speaker routes, and car auto-play and cold-start resume handle DLNA startup cleanly.
 
-**Clearer lists.** Similar Tracks, Incoming Tracks and every opened artist, genre or playlist show their name at the top. The song count now matches the list. The menu button comes back when you return to the main list.
+**Queue, MediaSession and server fixes.** Improved FIFO smart queuing, swipe-Undo, drag-reorder under shuffle, queue persistence and refresh, MediaSession seeking for trusted controllers, HTTP HEAD handling, WebUI resume/repeat, and UPnP recovery after offline, stop, restart, or deleted tracks.
 
-**Smaller tips.** The tips are one small card on the main list, and no longer push search results down.
+**Navigation and polish.** Fixed search vs. filter precedence, Back order, wide-screen drawer handling, Smart Playlist Live Match, mood filtering, filtered header counts, Fullscreen Studio and Now Playing controls, Volume Leveling sync, headphone profile management, Settings car calibration link, Play Pro restore/cold-start purchase, and GitHub updater states.
 
-**Updating.** From 3.41.0, open **Settings** and go to **App update**. From older versions, download the APK below.
+**Updating.** From 3.41.0 or later, open **Settings** and go to **App update**. From older versions, download the APK below.
 
-**Validation.** All unit tests passed for both app variants. Each change was checked on an Android 14 emulator with a small test library. They have not been checked on a phone or with a network player yet.
+**Validation.** All unit tests passed for both app variants (`github` and `play`). Hardware and device-specific flows (USB DAC, Bluetooth/Android Auto, Play Billing, SAF folder grants, and live mic calibration) were not tested in this environment.
 
-Version code 181. See [CHANGELOG.md](https://github.com/thawee/musicmate/blob/v3.41.1/CHANGELOG.md) for details.
+Version code 182. See [CHANGELOG.md](https://github.com/thawee/musicmate/blob/v3.41.2/CHANGELOG.md) for details.
