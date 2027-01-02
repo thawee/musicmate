@@ -118,20 +118,34 @@ public class TagRepository {
             tag.setAlbumArtist(tag.getArtist());
         }
 
-        // update id is unique key is valid
-        if(tag.getId() == 0) {
-            Track existingTag = dbHelper.findByUniqueKey(tag.getUniqueKey());
-            if(existingTag != null) {
+        // Preserve analysis fields (DR, MQA) when re-reading or saving an existing track row
+        Track existingTag = tag.getId() == 0
+                ? dbHelper.findByUniqueKey(tag.getUniqueKey())
+                : dbHelper.findById(tag.getId());
+        if (existingTag != null) {
+            if (tag.getId() == 0) {
                 tag.setId(existingTag.getId());
-                if(tag.getDynamicRange()==0) {
-                    // not set, use from existing tag
-                    tag.setDynamicRange(existingTag.getDynamicRange());
-                    tag.setQualityInd(existingTag.getQualityInd());
-                    tag.setMqaSampleRate(existingTag.getMqaSampleRate());
-                }
+            }
+            if (tag.getDynamicRange() == 0 && existingTag.getDynamicRange() > 0) {
+                tag.setDynamicRange(existingTag.getDynamicRange());
+            }
+            if (tag.getDrScore() == 0 && existingTag.getDrScore() > 0) {
+                tag.setDrScore(existingTag.getDrScore());
+            }
+            if (tag.getMqaSampleRate() == 0 && existingTag.getMqaSampleRate() > 0) {
+                tag.setMqaSampleRate(existingTag.getMqaSampleRate());
+            }
+            String existingQuality = existingTag.getQualityInd();
+            if (existingQuality != null && existingQuality.startsWith("MQA")
+                    && (tag.getQualityInd() == null || !tag.getQualityInd().startsWith("MQA"))) {
+                tag.setQualityInd(existingQuality);
             }
         }
         dbHelper.save(tag);
+    }
+
+    public void updateFileLastModified(String path, long lastModified) {
+        dbHelper.updateFileLastModified(path, lastModified);
     }
 
     public void removeTag(Track tag) {
@@ -311,6 +325,9 @@ public class TagRepository {
         if (criteria == null) {
             return new SearchResultStats(0, 0, 0.0);
         }
+        if (criteria.isSearchMode() || !StringUtils.isEmpty(criteria.getFilterType())) {
+            return dbHelper.getSearchStats(criteria);
+        }
         if (criteria.getType() == SearchCriteria.TYPE.PLAYLIST) {
             List<Track> list = findPlaylist(criteria);
             int count = 0;
@@ -337,9 +354,9 @@ public class TagRepository {
     }
 
     public List<Track> findMusic(SearchCriteria criteria, long firstResult, long maxResults) {
-        if(criteria.getType() == SearchCriteria.TYPE.PLAYLIST) {
+        if (!criteria.isSearchMode() && StringUtils.isEmpty(criteria.getFilterType()) && criteria.getType() == SearchCriteria.TYPE.PLAYLIST) {
             return pageUnpaged(findPlaylist(criteria), firstResult, maxResults);
-        }else {
+        } else {
             // Query failures propagate so callers can show an error instead of "No tracks"
             return findByCriteria(criteria, firstResult, maxResults);
         }
@@ -362,6 +379,7 @@ public class TagRepository {
             } else {
                 int index = 1;
                 for (PlaylistEntry entry : PlaylistRepository.getPlaylists()) {
+            if (entry != null && entry.isMood()) continue;
                     results.add(buildMusicTagPlaylist(index++, entry));
                 }
                 results.sort(Comparator.comparing(Track::getTitle));

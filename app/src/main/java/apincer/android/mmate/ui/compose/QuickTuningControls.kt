@@ -57,8 +57,10 @@ internal fun QuickTuningControls(
             if (status.binding.soundMode != SoundMode.REFERENCE) ModeComparisonControls(
                 listOf(endpoint?.key, status.profile?.id, status.binding),
                 canEnable && status.active && remoteTarget == null, onModeCompare)
-            NightListeningControl(status.binding.nightListening, canEnable, status.active, onNightListening)
-            CrossfeedControl(status.binding.crossfeed, canEnable, status.active, onCrossfeed)
+            NightListeningControl(status.binding.nightListening, canEnable, status.active && remoteTarget == null, onNightListening)
+            if (endpoint?.speaker != true && status.profile?.output != CalibrationOutput.SPEAKER) {
+                CrossfeedControl(status.binding.crossfeed, canEnable, status.active && remoteTarget == null, onCrossfeed)
+            }
             QuietListeningControl(status.binding.quietListening, canEnable, status.active && remoteTarget == null, onQuietListening)
         }
         VolumeLevelingControl(remoteTarget)

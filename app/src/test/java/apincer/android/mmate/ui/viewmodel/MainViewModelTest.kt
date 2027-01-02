@@ -232,7 +232,7 @@ class MainViewModelTest {
     }
 
     @Test
-    fun quickPlayOffersUndoOnlyWhenAddedSongsWereKept() = runTest(testDispatcher) {
+    fun quickPlayOffersUndoWhenPreviousQueueWasNonEmpty() = runTest(testDispatcher) {
         val criteria = SearchCriteria(SearchCriteria.TYPE.LIBRARY)
         val library = tracks(1, 3)
         every { tagRepository.findMusic(criteria, 0L, 500L) } returns library
@@ -241,16 +241,28 @@ class MainViewModelTest {
         advanceUntilIdle()
         val service = mockk<apincer.music.core.playback.spi.PlaybackService>(relaxed = true)
         val queue = mockk<apincer.music.core.repository.QueueManager>(relaxed = true)
-        val before = mockk<apincer.music.core.repository.QueueManager.Snapshot>()
+        val emptyBefore = mockk<apincer.music.core.repository.QueueManager.Snapshot> {
+            every { isEmpty } returns true
+        }
+        val nonEmptyBefore = mockk<apincer.music.core.repository.QueueManager.Snapshot> {
+            every { isEmpty } returns false
+        }
         every { service.queueManager } returns queue
         every { service.nowPlayingSong } returns library[1]
-        every { queue.snapshot() } returns before
         every { queue.songs } returns library
 
+        every { queue.snapshot() } returns emptyBefore
         every { queue.playFrom(any(), any()) } returns 0
         viewModel.playCurrentResults(library[1], service)
         advanceUntilIdle()
         assertEquals(null, viewModel.playbackNotice.value)
+
+        every { queue.snapshot() } returns nonEmptyBefore
+        every { queue.playFrom(any(), any()) } returns 0
+        viewModel.playCurrentResults(library[1], service)
+        advanceUntilIdle()
+        val replacedNotice = viewModel.playbackNotice.value!!
+        assertEquals(1, replacedNotice.count)
 
         every { queue.playFrom(any(), any()) } returns 2
         viewModel.playCurrentResults(library[1], service)
@@ -260,7 +272,7 @@ class MainViewModelTest {
 
         notice.undo!!.invoke(service)
         advanceUntilIdle()
-        verify(exactly = 1) { queue.restoreAround(before, library[1]) }
+        verify(exactly = 1) { queue.restoreAround(nonEmptyBefore, library[1]) }
     }
 
     @Test

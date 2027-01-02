@@ -265,6 +265,25 @@ class TagsViewModelTest {
     }
 
     @Test
+    fun applyEditorStateToDraftsSavesTypedEditsWithoutFragmentAttached() {
+        val track = AudioTag().apply {
+            setId(42L)
+            setTitle("Old Title")
+            setArtist("Old Artist")
+        }
+        viewModel.editorState.title = "New Title"
+        viewModel.editorState.titleModified = true
+        viewModel.editorState.artist = "Old Artist"
+        viewModel.editorState.artistModified = false
+        viewModel.draftsDirty = true
+
+        viewModel.applyEditorStateToDrafts(listOf(track))
+
+        assertEquals("New Title", track.title)
+        assertEquals("Old Artist", track.artist)
+    }
+
+    @Test
     fun failedSaveNeverSignalsThatEditorCanClose() {
         viewModel.editorState.album = "Unsaved album"
         viewModel.editorState.albumModified = true

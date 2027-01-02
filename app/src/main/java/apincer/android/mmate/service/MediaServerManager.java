@@ -48,6 +48,7 @@ public class MediaServerManager {
 
     private MusicMateServiceImpl service;
     private boolean isBound = false;
+    private boolean isBinding = false;
     private boolean toStartServer;
 
     // LiveData to report the server's status to the UI
@@ -82,6 +83,7 @@ public class MediaServerManager {
             MusicMateServiceImpl.MusicMateServiceImplBinder binder = (MusicMateServiceImpl.MusicMateServiceImplBinder) serviceBinder;
             service = binder.getService();
             isBound = true;
+            isBinding = false;
 
             // CRITICAL: Once connected, start observing the LiveData from the service.
             // This ensures the manager always reflects the service's true state.
@@ -106,6 +108,7 @@ public class MediaServerManager {
             Log.w(TAG, "Service disconnected unexpectedly");
             service = null;
             isBound = false;
+            isBinding = false;
             serverStatusLiveData.postValue(MediaServerHub.ServerStatus.STOPPED);
         }
     };
@@ -116,14 +119,17 @@ public class MediaServerManager {
      */
     public void doBindService() {
         // Prevent multiple binding attempts
-        if (isBound) {
+        if (isBound || isBinding) {
             return;
         }
 
+        isBinding = true;
         Log.d(TAG, "Binding to MediaServerService...");
         Intent intent = new Intent(context, MusicMateServiceImpl.class);
         // BIND_AUTO_CREATE will create the service if it's not already running.
-        context.bindService(intent, serviceConnection, Context.BIND_AUTO_CREATE);
+        if (!context.bindService(intent, serviceConnection, Context.BIND_AUTO_CREATE)) {
+            isBinding = false;
+        }
     }
 
     /**
@@ -131,7 +137,7 @@ public class MediaServerManager {
      * This should be called when the UI is no longer visible to prevent memory leaks.
      */
     public void doUnbindService() {
-        if (isBound) {
+        if (isBound || isBinding) {
             Log.d(TAG, "Unbinding from MediaServerService");
             // CRITICAL: Always remove the observer when unbinding to prevent leaks.
             if (serviceStatusLiveData != null) {
@@ -139,27 +145,18 @@ public class MediaServerManager {
             }
             context.unbindService(serviceConnection);
             isBound = false;
+            isBinding = false;
             service = null;
         }
     }
 
     public void startServer() {
-        if(isBound && service != null) {
+        if (isBound && service != null) {
             service.startServers();
-        }else {
+        } else {
             toStartServer = true;
-            Intent intent = new Intent(context, MusicMateServiceImpl.class);
-            intent.setAction(ACTION_START_SERVER);
-            intent.putExtra(EXTRA_CALLER, CALLER_TOKEN);
-            try {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                    context.startForegroundService(intent);
-                } else {
-                    context.startService(intent);
-                }
-            } catch (Exception e) {
-                Log.e(TAG, "Error sending start server intent", e);
-            }
+            // Rely on BIND_AUTO_CREATE -> onServiceConnected -> service.startServers(),
+            // which manages MediaServerForegroundService (connectedDevice FGS type).
             doBindService();
         }
     }

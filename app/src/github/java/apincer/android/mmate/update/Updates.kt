@@ -102,12 +102,17 @@ object Updates {
         if (!loaded) {
             loaded = true
             val found = prefs(app).getString(FOUND, null)?.let(::parseRelease)?.takeIf { it.versionCode > installedCode(app) }
-            if (found != null) _state.value = UpdateState.Available(found)
-            else scope.launch(Dispatchers.IO) { folder(app).deleteRecursively() }
+            if (found != null) {
+                _state.value = UpdateState.Available(found)
+                scope.launch(Dispatchers.IO) {
+                    if (matches(apk(app), found) && _state.value == UpdateState.Available(found)) {
+                        _state.value = UpdateState.Ready(found)
+                    }
+                }
+            } else scope.launch(Dispatchers.IO) { folder(app).deleteRecursively() }
         }
-        val idle = when (val s = _state.value) {
-            UpdateState.Unchecked, UpdateState.Current, is UpdateState.Available -> true
-            is UpdateState.Failed -> s.release == null
+        val idle = when (_state.value) {
+            UpdateState.Unchecked, UpdateState.Current, is UpdateState.Available, is UpdateState.Failed -> true
             else -> false
         }
         if (!idle || job?.isActive == true || !isDailyCheckOn(app)) return
@@ -139,6 +144,15 @@ object Updates {
             }
         }
         _state.value = UpdateState.Ready(release)
+    }
+
+    fun cancelDownload(context: Context) {
+        val current = _state.value as? UpdateState.Downloading ?: return
+        job?.cancel()
+        job = null
+        val app = context.applicationContext
+        scope.launch(Dispatchers.IO) { folder(app).deleteRecursively() }
+        _state.value = UpdateState.Available(current.release)
     }
 
     fun install(context: Context, release: Release) = start(release) {

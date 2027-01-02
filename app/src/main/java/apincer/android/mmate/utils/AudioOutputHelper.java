@@ -196,7 +196,11 @@ public class AudioOutputHelper {
             return outputDevice;
         }
 
-        AudioDeviceInfo[] outputs = audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS);
+        // Prefer Android's actual routed media devices so Now Playing matches MateTune and system Media Output
+        AudioDeviceInfo[] outputs = getActiveMediaDevices(audioManager);
+        if (outputs == null || outputs.length == 0) {
+            outputs = audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS);
+        }
         AudioDeviceInfo selectedDevice = getAudioDevice(outputs);
 
         // Default setup if we have a device, or absolute fallback
@@ -238,6 +242,20 @@ public class AudioOutputHelper {
         }
 
         return outputDevice;
+    }
+
+    private static AudioDeviceInfo[] getActiveMediaDevices(AudioManager audioManager) {
+        if (audioManager == null) return null;
+        AudioAttributes media = new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
+                .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build();
+        try {
+            java.util.List<AudioDeviceInfo> devices = audioManager.getAudioDevicesForAttributes(media);
+            if (devices == null || devices.isEmpty()) return null;
+            return devices.toArray(new AudioDeviceInfo[0]);
+        } catch (RuntimeException e) {
+            Log.w(TAG, "Media route unavailable", e);
+            return null;
+        }
     }
 
     private static boolean isAndroidAutoRoute(AudioManager audioManager) {

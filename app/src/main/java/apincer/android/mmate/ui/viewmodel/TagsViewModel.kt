@@ -63,6 +63,88 @@ class TagsViewModel(
     val editorState = apincer.android.mmate.ui.compose.TagsEditorState()
     var draftsDirty = false
 
+    /**
+     * Applies any typed fields in [editorState] onto [items] (or current editItems by default).
+     * Safe to invoke from any tab or after rotation even when TagsEditorFragment is not attached.
+     */
+    @JvmOverloads
+    fun applyEditorStateToDrafts(items: List<Track> = _editItemsFlow.value) {
+        if (items.isEmpty() || !editorState.isAnyModified()) return
+        val multi = items.size > 1
+        items.forEach { buildPendingTags(it, multi) }
+    }
+
+    fun buildPendingTags(tagUpdate: Track, multi: Boolean) {
+        if (!multi || editorState.titleModified) {
+            tagUpdate.title = apincer.android.mmate.ui.compose.TagsEditorState.valueForSave(
+                editorState.title, tagUpdate.title, editorState.titleModified, multi
+            )
+        }
+        if (!multi || editorState.trackModified) {
+            tagUpdate.track = apincer.android.mmate.ui.compose.TagsEditorState.valueForSave(
+                editorState.track, tagUpdate.track, editorState.trackModified, multi
+            )
+        }
+        if (!multi || editorState.albumModified) {
+            tagUpdate.album = apincer.android.mmate.ui.compose.TagsEditorState.valueForSave(
+                editorState.album, tagUpdate.album, editorState.albumModified, multi
+            )
+        }
+        if (!multi || editorState.artistModified) {
+            tagUpdate.artist = apincer.android.mmate.ui.compose.TagsEditorState.valueForSave(
+                editorState.artist, tagUpdate.artist, editorState.artistModified, multi
+            )
+        }
+        if (!multi || editorState.albumArtistModified) {
+            tagUpdate.albumArtist = apincer.android.mmate.ui.compose.TagsEditorState.valueForSave(
+                editorState.albumArtist, tagUpdate.albumArtist, editorState.albumArtistModified, multi
+            )
+        }
+        if (!multi || editorState.genreModified) {
+            tagUpdate.genre = apincer.android.mmate.ui.compose.TagsEditorState.valueForSave(
+                editorState.genre, tagUpdate.genre, editorState.genreModified, multi
+            )
+        }
+        if (!multi || editorState.moodModified) {
+            tagUpdate.mood = apincer.android.mmate.ui.compose.TagsEditorState.valueForSave(
+                editorState.mood, tagUpdate.mood, editorState.moodModified, multi
+            )
+        }
+        if (!multi || editorState.styleModified) {
+            tagUpdate.style = apincer.android.mmate.ui.compose.TagsEditorState.valueForSave(
+                editorState.style, tagUpdate.style, editorState.styleModified, multi
+            )
+        }
+        if (!multi || editorState.originModified) {
+            tagUpdate.origin = apincer.android.mmate.ui.compose.TagsEditorState.valueForSave(
+                editorState.origin, tagUpdate.origin, editorState.originModified, multi
+            )
+        }
+        // Store the same names a rescan would read back (e.g. "R&B / Soul" -> "R&B")
+        tagUpdate.genre = apincer.music.core.utils.TagVocabulary.normalize(
+            apincer.music.core.utils.TagVocabulary.Field.GENRE, tagUpdate.genre
+        )
+        tagUpdate.mood = apincer.music.core.utils.TagVocabulary.normalize(
+            apincer.music.core.utils.TagVocabulary.Field.MOOD, tagUpdate.mood
+        )
+        tagUpdate.style = apincer.music.core.utils.TagVocabulary.normalize(
+            apincer.music.core.utils.TagVocabulary.Field.STYLE, tagUpdate.style
+        )
+        tagUpdate.origin = apincer.music.core.utils.TagVocabulary.normalize(
+            apincer.music.core.utils.TagVocabulary.Field.ORIGIN, tagUpdate.origin
+        )
+        if (!multi || editorState.publisherModified) {
+            tagUpdate.publisher = apincer.android.mmate.ui.compose.TagsEditorState.valueForSave(
+                editorState.publisher, tagUpdate.publisher, editorState.publisherModified, multi
+            )
+        }
+        if (!multi || editorState.yearModified) {
+            tagUpdate.year = apincer.android.mmate.ui.compose.TagsEditorState.valueForSave(
+                editorState.year, tagUpdate.year, editorState.yearModified, multi
+            )
+        }
+    }
+
     private var restoredDrafts: android.os.Bundle? = null
     private var artworkDraft: ArtworkDraft? = null
 
@@ -99,6 +181,20 @@ class TagsViewModel(
         super.onCleared()
     }
 
+    private val _technicalRefreshVersion = kotlinx.coroutines.flow.MutableStateFlow(0)
+    val technicalRefreshVersion: StateFlow<Int> = _technicalRefreshVersion.asStateFlow()
+
+    private val _editorRefreshVersion = kotlinx.coroutines.flow.MutableStateFlow(0)
+    val editorRefreshVersion: StateFlow<Int> = _editorRefreshVersion.asStateFlow()
+
+    fun bumpTechnicalRefresh() {
+        _technicalRefreshVersion.value = _technicalRefreshVersion.value + 1
+    }
+
+    fun bumpEditorRefresh() {
+        _editorRefreshVersion.value = _editorRefreshVersion.value + 1
+    }
+
     fun recordSaveResult(successCount: Int, failureCount: Int): Boolean {
         val allSaved = successCount > 0 && failureCount == 0
         if (allSaved) {
@@ -107,6 +203,7 @@ class TagsViewModel(
             artworkDraft = null
             editorState.resetModified()
             draftsDirty = false
+            bumpTechnicalRefresh()
         }
         return allSaved
     }
@@ -257,8 +354,14 @@ class TagsViewModel(
                 updatedItems.add(musicTag)
             }
             withContext(Dispatchers.Main) {
+                artworkDraft?.discard()
+                artworkDraft = null
+                editorState.resetModified()
+                draftsDirty = false
                 setEditItems(updatedItems)
                 redisplayTag(updatedItems)
+                bumpEditorRefresh()
+                bumpTechnicalRefresh()
             }
         }
     }

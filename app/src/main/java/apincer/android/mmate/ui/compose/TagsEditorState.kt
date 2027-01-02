@@ -92,7 +92,7 @@ class TagsEditorState {
     companion object {
         fun valueForSave(value: String?, originalValue: String?, modified: Boolean, multiSelection: Boolean): String {
             val candidate = value.orEmpty().trim()
-            return if (!modified || candidate == MULTI_VALUES_MARKER || (multiSelection && candidate.isEmpty())) {
+            return if (!modified || candidate == MULTI_VALUES_MARKER) {
                 originalValue.orEmpty()
             } else candidate
         }

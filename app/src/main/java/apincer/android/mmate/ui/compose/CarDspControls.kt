@@ -63,34 +63,35 @@ fun CarDspDialog(choice: CarDspChoice, onChange: (CarDspChoice) -> Unit, onDismi
 /** Sound-mode-only speaker playback remains available before a correction is selected. */
 @Composable
 internal fun LegacySpeakerSoundModes(compact: Boolean = false, available: Boolean = true, busy: Boolean = false,
-    showStatus: Boolean = true) {
+    showStatus: Boolean = true, remoteTarget: String? = null) {
     val context = LocalContext.current
     val choice by CarDspPreferences.state.collectAsState()
-    val audibility = legacySpeakerAudibility(available, choice.enabled)
-    if (showStatus) LegacySpeakerStatus(available, busy)
-    TuningSoundModes(choice.mode, available && !busy) { mode ->
+    val effectiveAvailable = available && remoteTarget == null
+    val audibility = legacySpeakerAudibility(effectiveAvailable, choice.enabled)
+    if (showStatus) LegacySpeakerStatus(effectiveAvailable, busy, remoteTarget)
+    TuningSoundModes(choice.mode, effectiveAvailable && !busy) { mode ->
         CarDspPreferences.update(context, choice.copy(mode = mode))
     }
     if (choice.mode == SoundMode.CUSTOM) {
         CustomSoundControls(choice.profileId, choice.bassDb, choice.trebleDb, choice.nightListening,
-            enabled = available && !busy, canCompare = false, rangeDb = SoundMode.TRIM_DB.toFloat(),
+            enabled = effectiveAvailable && !busy, canCompare = false, rangeDb = SoundMode.TRIM_DB.toFloat(),
             onAdjust = { bass, treble -> CarDspPreferences.previewCustomTrims(bass, treble) },
             onAdjustFinished = { bass, treble -> CarDspPreferences.update(context,
                 CarDspPreferences.state.value.copy(bassDb = bass, trebleDb = treble)) },
             onPreviewEnd = { CarDspPreferences.clearCustomPreview() })
     }
-    NightListeningControl(choice.nightListening, available && !busy) {
+    NightListeningControl(choice.nightListening, effectiveAvailable && !busy, effectiveAvailable && choice.enabled) {
         CarDspPreferences.update(context, CarDspPreferences.state.value.copy(nightListening = it))
     }
-    QuietListeningControl(choice.quietListening, available && !busy, available && choice.enabled) {
+    QuietListeningControl(choice.quietListening, effectiveAvailable && !busy, effectiveAvailable && choice.enabled) {
         CarDspPreferences.update(context, CarDspPreferences.state.value.copy(quietListening = it))
     }
     if (choice.mode != SoundMode.REFERENCE) ModeComparisonControls(choice,
-        available && choice.enabled && !busy, CarDspPreferences::setModeComparison)
+        effectiveAvailable && choice.enabled && !busy, CarDspPreferences::setModeComparison)
     if (!compact) TuningDisclosure("Response curve") {
         val settings = choice.copy(enabled = true).settings()!!
         TuningResponseCurve(settings.bands, choice.mode,
-            active = available && choice.enabled, previewState = audibility.label, settings = settings)
+            active = effectiveAvailable && choice.enabled, previewState = audibility.label, settings = settings)
     }
 }
 

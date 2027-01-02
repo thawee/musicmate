@@ -97,6 +97,24 @@ class DriveLoudnessTest {
     }
 
     @Test
+    fun driveStillAppliesOnBoundOrCalibratedCarRoute() {
+        val carRoute = HeadphoneDsp.Selection(
+            handlesRoute = true,
+            settings = correction,
+            speakerEligible = true,
+            driveEligible = true
+        )
+        assertEquals(3.0, CarDsp.effectiveTarget(carRoute, 3)!!.driveLiftDb, 0.0)
+        val disabledBinding = HeadphoneDsp.Selection(
+            handlesRoute = true,
+            settings = null,
+            speakerEligible = true,
+            driveEligible = true
+        )
+        assertEquals(2.0, CarDsp.effectiveTarget(disabledBinding, 2)!!.driveBassDb, 0.0)
+    }
+
+    @Test
     fun driveWorksWithoutACarCorrection() {
         CarDsp.target = null
         assertEquals(2.0, CarDsp.effectiveTarget(speaker, 2)!!.driveBassDb, 0.0)

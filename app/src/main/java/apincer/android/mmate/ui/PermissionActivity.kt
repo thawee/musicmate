@@ -89,6 +89,12 @@ class PermissionActivity : ComponentActivity() {
 
     private fun requestAudioAccess() {
         val permission = Manifest.permission.READ_MEDIA_AUDIO
+        if (androidx.core.content.ContextCompat.checkSelfPermission(this, permission)
+            == android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) {
+            refreshSystemAccess()
+            return
+        }
         val prefs = getPreferences(MODE_PRIVATE)
         if (prefs.getBoolean(KEY_AUDIO_ASKED, false) && !shouldShowRequestPermissionRationale(permission)) {
             // Android stops showing the dialog once it was declined twice; the app's settings page still works

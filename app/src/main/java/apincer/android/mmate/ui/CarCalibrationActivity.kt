@@ -76,7 +76,21 @@ class CarCalibrationActivity : ComponentActivity() {
                 }
                 val micCalibrations = remember { MicCalibrationStore(this@CarCalibrationActivity) }
                 // Keyed by the device that will record: the first built-in mic until another is chosen, as capture does
-                var micName by remember { mutableStateOf(wizard.microphones.firstOrNull { it.builtIn }?.name) }
+                var microphones by remember { mutableStateOf(wizard.microphones) }
+                androidx.compose.runtime.DisposableEffect(Unit) {
+                    val audioManager = getSystemService(android.media.AudioManager::class.java)
+                    val callback = object : android.media.AudioDeviceCallback() {
+                        override fun onAudioDevicesAdded(addedDevices: Array<out android.media.AudioDeviceInfo>?) {
+                            microphones = wizard.microphones
+                        }
+                        override fun onAudioDevicesRemoved(removedDevices: Array<out android.media.AudioDeviceInfo>?) {
+                            microphones = wizard.microphones
+                        }
+                    }
+                    audioManager.registerAudioDeviceCallback(callback, android.os.Handler(android.os.Looper.getMainLooper()))
+                    onDispose { audioManager.unregisterAudioDeviceCallback(callback) }
+                }
+                var micName by remember { mutableStateOf(microphones.firstOrNull { it.builtIn }?.name) }
                 var micCalibrationName by remember { mutableStateOf(micName?.let(micCalibrations::get)?.also(wizard::setMicCalibration)?.source) }
                 fun useMicCalibration(calibration: MicCalibration?) {
                     wizard.setMicCalibration(calibration)
@@ -153,10 +167,10 @@ class CarCalibrationActivity : ComponentActivity() {
                     onSave = { name -> wizard.save(name) },
                     onClose = { leave() },
                     output = output,
-                    microphones = wizard.microphones,
+                    microphones = microphones,
                     onMicrophone = { id ->
                         wizard.selectMicrophone(id)
-                        micName = wizard.microphones.firstOrNull { it.id == id }?.name
+                        micName = microphones.firstOrNull { it.id == id }?.name
                         useMicCalibration(micName?.let(micCalibrations::get))
                     },
                     micCalibrationName = micCalibrationName,

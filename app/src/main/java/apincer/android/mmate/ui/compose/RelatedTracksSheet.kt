@@ -176,6 +176,7 @@ fun RelatedTracksSheet(
                     .background(Color(0xFF181818))
                     .padding(horizontal = 16.dp, vertical = 10.dp)
             ) {
+                val hasPlayableTracks = !state.isLoading && state.tracks.isNotEmpty()
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -186,9 +187,9 @@ fun RelatedTracksSheet(
                         modifier = Modifier
                             .weight(1.2f)
                             .clip(RoundedCornerShape(20.dp))
-                            .background(Color(0x33FFD700))
-                            .border(1.dp, Color(0x66FFD700), RoundedCornerShape(20.dp))
-                            .clickable {
+                            .background(if (hasPlayableTracks) Color(0x33FFD700) else Color.White.copy(alpha = 0.08f))
+                            .border(1.dp, if (hasPlayableTracks) Color(0x66FFD700) else MusicMateDesignTokens.Surfaces.BorderSubtle, RoundedCornerShape(20.dp))
+                            .clickable(enabled = hasPlayableTracks) {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 onPlayAll(state.tracks)
                             }
@@ -199,13 +200,13 @@ fun RelatedTracksSheet(
                             Icon(
                                 painter = painterResource(id = R.drawable.ic_play_rounded),
                                 contentDescription = "Play All",
-                                tint = MusicMateDesignTokens.Brand.Gold,
+                                tint = if (hasPlayableTracks) MusicMateDesignTokens.Brand.Gold else MusicMateDesignTokens.Text.Muted,
                                 modifier = Modifier.size(16.dp)
                             )
                             Spacer(modifier = Modifier.width(4.dp))
                             Text(
                                 text = "Play All",
-                                color = Color(0xFFFFD700),
+                                color = if (hasPlayableTracks) MusicMateDesignTokens.Brand.Gold else MusicMateDesignTokens.Text.Muted,
                                 fontSize = 12.5.sp,
                                 fontWeight = FontWeight.Bold
                             )
@@ -217,9 +218,9 @@ fun RelatedTracksSheet(
                         modifier = Modifier
                             .weight(1.2f)
                             .clip(RoundedCornerShape(20.dp))
-                            .background(Color(0x22FFFFFF))
+                            .background(if (hasPlayableTracks) Color(0x22FFFFFF) else Color.White.copy(alpha = 0.06f))
                             .border(0.75.dp, MusicMateDesignTokens.Surfaces.BorderPrimary, RoundedCornerShape(20.dp))
-                            .clickable {
+                            .clickable(enabled = hasPlayableTracks) {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 onQueueAll(state.tracks)
                             }
@@ -230,13 +231,13 @@ fun RelatedTracksSheet(
                             Icon(
                                 painter = painterResource(id = R.drawable.ic_baseline_queue_music_24),
                                 contentDescription = "Add All to Queue",
-                                tint = Color.White,
+                                tint = if (hasPlayableTracks) Color.White else MusicMateDesignTokens.Text.Muted,
                                 modifier = Modifier.size(16.dp)
                             )
                             Spacer(modifier = Modifier.width(4.dp))
                             Text(
                                 text = "Queue All",
-                                color = Color.White,
+                                color = if (hasPlayableTracks) Color.White else MusicMateDesignTokens.Text.Muted,
                                 fontSize = 12.5.sp,
                                 fontWeight = FontWeight.SemiBold
                             )

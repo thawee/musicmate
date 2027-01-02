@@ -121,10 +121,7 @@ public class FileOperationTask {
     private static void notifyDeleted(Context context, List<Long> trackIds) {
         long[] ids = new long[trackIds.size()];
         for (int i = 0; i < ids.length; i++) ids[i] = trackIds.get(i);
-        Intent intent = new Intent(context, MusicMateServiceImpl.class);
-        intent.setAction(PlaybackService.ACTION_SKIP_TO_NEXT);
-        intent.putExtra(PlaybackService.EXTRA_MUSIC_IDS, ids);
-        androidx.core.content.ContextCompat.startForegroundService(context, intent);
+        MusicMateServiceImpl.notifyTracksDeleted(ids);
     }
 
     /**
@@ -133,41 +130,35 @@ public class FileOperationTask {
     public void moveFiles(@NonNull Context context,
                                  @NonNull List<Track> selections,
                                  @NonNull ProgressCallback callback) {
-        final AtomicInteger count = new AtomicInteger(0);
-        final AtomicInteger done = new AtomicInteger(0);
-        final double rate = MAX_PROGRESS / selections.size();
-
-        for (Track tag : selections) {
-            MusicMateExecutors.executeParallel(() -> {
-                try {
-                    callback.onProgress(tag, (int)(count.get() * rate), "Moving");
-                    boolean status = fileRepos.importAudioFile(tag);
-                    if (status) notifyService(context, PlaybackService.ACTION_TRACK_MOVED, tag);
-                    int progress = (int) Math.ceil(count.incrementAndGet() * rate);
-
-                    if (status) {
-                        callback.onProgress(tag, progress, "Done");
-                    } else {
-                        callback.onProgress(tag, progress, "Failed");
+        final double rate = MAX_PROGRESS / Math.max(1, selections.size());
+        // Run sequentially so tracks from the same album never race on Cover.jpg sidecar copies or folder cleanup
+        MusicMateExecutors.execute(() -> {
+            int count = 0;
+            try {
+                for (Track tag : selections) {
+                    try {
+                        callback.onProgress(tag, (int)(count * rate), "Moving");
+                        boolean status = fileRepos.importAudioFile(tag);
+                        if (status) notifyService(context, PlaybackService.ACTION_TRACK_MOVED, tag);
+                        count++;
+                        callback.onProgress(tag, (int) Math.ceil(count * rate), status ? "Done" : "Failed");
+                    } catch (Exception e) {
+                        count++;
+                        Log.e(TAG, "Error moving file", e);
+                        callback.onProgress(tag, (int) Math.ceil(count * rate), "Error");
                     }
-                } catch (Exception e) {
-                    Log.e(TAG, "Error moving file", e);
-                    callback.onProgress(tag, (int) Math.ceil(count.incrementAndGet() * rate), "Error");
-                } finally {
-                    finishItem(done, selections.size(), callback);
                 }
-            });
-        }
+            } finally {
+                callback.onComplete();
+            }
+        });
     }
 
     /** Tells the playback service that a track's file moved. */
     private static void notifyService(Context context, String action, Track tag) {
-        Intent intent = new Intent(context, MusicMateServiceImpl.class);
-        intent.setAction(action);
-        intent.putExtra(PlaybackService.EXTRA_MUSIC_ID, tag.getId());
-
-        // Start the service
-        androidx.core.content.ContextCompat.startForegroundService(context, intent);
+        if (PlaybackService.ACTION_TRACK_MOVED.equals(action) && tag != null) {
+            MusicMateServiceImpl.notifyTrackMoved(tag.getId());
+        }
     }
 
     /**

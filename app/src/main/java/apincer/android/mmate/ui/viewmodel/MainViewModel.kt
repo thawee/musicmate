@@ -283,9 +283,13 @@ class MainViewModel(
                     val totalDurationStr = if (totalSec > 0) StringUtils.formatDuration(totalSec.toDouble(), true) else ""
                     withContext(Dispatchers.Main) {
                         MainScaffoldState.updateQueue(ArrayList(allQueueSongs), playingKey, totalDurationStr)
-                        playbackNotice.value = if (kept > 0) keptNotice(kept, before) else PlaybackNotice(
-                            if (enqueueOnly) R.plurals.notice_tracks_queued else R.plurals.notice_tracks_playing,
-                            songsToPlay.size)
+                        playbackNotice.value = when {
+                            kept > 0 -> keptNotice(kept, before)
+                            !enqueueOnly && !before.isEmpty -> replacedNotice(before)
+                            else -> PlaybackNotice(
+                                if (enqueueOnly) R.plurals.notice_tracks_queued else R.plurals.notice_tracks_playing,
+                                songsToPlay.size)
+                        }
                     }
                 } else {
                     withContext(Dispatchers.Main) {
@@ -304,6 +308,15 @@ class MainViewModel(
             }
         }
     }
+
+    private fun replacedNotice(before: QueueManager.Snapshot) =
+        PlaybackNotice(R.plurals.notice_queue_replaced, 1) { service ->
+            viewModelScope.launch(ioDispatcher) {
+                val queue = service.queueManager
+                queue.restoreAround(before, service.nowPlayingSong)
+                showQueue(queue.songs ?: emptyList(), service.nowPlayingSong?.uniqueKey)
+            }
+        }
 
     /** Says the user's added songs survived starting another list, and offers the old queue back. */
     private fun keptNotice(kept: Int, before: QueueManager.Snapshot) =
@@ -359,7 +372,11 @@ class MainViewModel(
                 val totalDurationStr = if (totalSec > 0) StringUtils.formatDuration(totalSec.toDouble(), true) else ""
                 withContext(Dispatchers.Main) {
                     MainScaffoldState.updateQueue(ArrayList(allQueueSongs), playingKey, totalDurationStr)
-                    if (kept > 0) playbackNotice.value = keptNotice(kept, before)
+                    if (kept > 0) {
+                        playbackNotice.value = keptNotice(kept, before)
+                    } else if (!before.isEmpty) {
+                        playbackNotice.value = replacedNotice(before)
+                    }
                 }
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 throw cancelled

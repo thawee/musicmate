@@ -623,21 +623,25 @@ public class QueueManagerTest {
     public void addPlayingQueue_existingTrack_movesToEndWithoutDuplicate() {
         Track t1 = createDummyTrack(1L, "Track 1");
         Track t2 = createDummyTrack(2L, "Track 2");
+        Track t3 = createDummyTrack(3L, "Track 3");
         List<Track> list = new ArrayList<>();
         list.add(t1);
         list.add(t2);
+        list.add(t3);
         queueManager.savePlayingQueue(list);
-        assertEquals(2, queueManager.getQueueSize());
+        queueManager.setCurrentTrack(t1);
+        assertEquals(3, queueManager.getQueueSize());
 
-        // Re-adding t1 should reposition t1 to the end, total size remains 2
-        queueManager.addPlayingQueue(t1);
-        assertEquals(2, queueManager.getQueueSize());
-        assertEquals(2L, queueManager.getSongs().get(0).getId());
-        assertEquals(1L, queueManager.getSongs().get(1).getId());
+        // Re-adding a non-playing track (t2) repositions it to the end without duplicating
+        queueManager.addPlayingQueue(t2);
+        assertEquals(3, queueManager.getQueueSize());
+        assertEquals(1L, queueManager.getSongs().get(0).getId());
+        assertEquals(3L, queueManager.getSongs().get(1).getId());
+        assertEquals(2L, queueManager.getSongs().get(2).getId());
     }
 
     @Test
-    public void addPlayingQueue_currentTrack_updatesCurrentIndexToEnd() {
+    public void addPlayingQueue_currentTrack_keepsCurrentIndexInPlace() {
         Track t1 = createDummyTrack(1L, "Track 1");
         Track t2 = createDummyTrack(2L, "Track 2");
         List<Track> list = new ArrayList<>();
@@ -647,10 +651,10 @@ public class QueueManagerTest {
         queueManager.setCurrentTrack(t1); // index 0
         assertEquals(0, queueManager.getCurrentIndex());
 
-        // Re-adding the currently playing track t1 moves it to the end (index 1)
+        // Re-adding the currently playing track t1 keeps it at index 0 so t2 still plays next
         queueManager.addPlayingQueue(t1);
         assertEquals(2, queueManager.getQueueSize());
-        assertEquals(1, queueManager.getCurrentIndex());
+        assertEquals(0, queueManager.getCurrentIndex());
         assertEquals(t1.getId(), queueManager.getCurrentTrack().getId());
     }
 

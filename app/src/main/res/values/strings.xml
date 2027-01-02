@@ -285,6 +285,10 @@
         <item quantity="one">The song you added plays next</item>
         <item quantity="other">Your %d added songs play next</item>
     </plurals>
+    <plurals name="notice_queue_replaced">
+        <item quantity="one">Queue replaced</item>
+        <item quantity="other">Queue replaced</item>
+    </plurals>
     <plurals name="notice_tracks_queued">
         <item quantity="one">Added %d track to queue</item>
         <item quantity="other">Added %d tracks to queue</item>
@@ -615,6 +619,11 @@
     <string name="organize_needs_music_title">Allow access to Music</string>
     <string name="organize_needs_music_message">Organize moves files into the Music folder. Pick the Music folder in the next screen so MusicMate can create folders and move files there.</string>
     <string name="organize_needs_music_action">Choose Music</string>
+    <string name="folder_needs_write_title">Allow folder access</string>
+    <string name="folder_needs_write_message">MusicMate needs permission to change files in %1$s. Pick that folder in the next screen to continue.</string>
+    <string name="folder_needs_write_action">Choose folder</string>
+    <string name="folder_restricted_title">Folder cannot be granted</string>
+    <string name="folder_restricted_message">Android does not allow apps to request write access to %1$s directly. Move the files into a subfolder (for example inside Music) or grant a subfolder instead.</string>
     <string name="action_enable_external_player_access">Enable external player access</string>
     <string name="system_access_settings_unavailable">Android settings are unavailable on this device.</string>
     <string name="player_picker_external_access_hint">Optional: enable access to discover and control playback from installed music apps.</string>
@@ -781,7 +790,7 @@
     <string name="leveling_target_reference">−18 LUFS, ReplayGain</string>
     <string name="leveling_target_summary">−14 LUFS plays louder with less cut. −18 LUFS leaves more room for dynamic recordings.</string>
     <string name="leveling_prevent_clipping">Prevent clipping</string>
-    <string name="leveling_prevent_clipping_summary">Uses saved peak tags and a live true-peak limiter, even with EQ off. Loud peaks may be reduced.</string>
+    <string name="leveling_prevent_clipping_summary">Limits boost using saved peak tags and enables the live true-peak limiter. Off allows full gain without peak limiting.</string>
     <string name="leveling_untagged_title">Tracks without ReplayGain</string>
     <string name="leveling_untagged_summary">Apply no estimated gain, or estimate attenuation assuming a −9 LUFS master. Clipping protection still applies. Measure loudness for accurate leveling.</string>
     <string name="leveling_output_limiting">Peak protection: %1$.1f dB reduction</string>

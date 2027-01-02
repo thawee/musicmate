@@ -59,9 +59,20 @@ class TagsEditorFragment : Fragment() {
                     val displayTag by tagsActivity.viewModel.displayTagFlow.collectAsState()
                     val track = displayTag ?: editItems.firstOrNull()
 
+                    val editorRefreshVersion by tagsActivity.viewModel.editorRefreshVersion.collectAsState()
                     LaunchedEffect(editItems) {
                         if (editItems.isNotEmpty() && !editorState.isAnyModified()) {
                             populateEditorInputs(editItems)
+                        }
+                    }
+                    LaunchedEffect(editorRefreshVersion) {
+                        if (editorRefreshVersion > 0 && editItems.isNotEmpty()) {
+                            val keepDirty = tagsActivity.viewModel.draftsDirty
+                            populateEditorInputs(editItems)
+                            if (keepDirty) {
+                                tagsActivity.viewModel.draftsDirty = true
+                                tagsActivity.setDirty(true)
+                            }
                         }
                     }
 
@@ -247,82 +258,13 @@ class TagsEditorFragment : Fragment() {
     }
 
     fun doSaveMediaItem(onComplete: Runnable?) {
-        val host = tagsActivity
-        // Tag writes to more than one file are Pro
-        if ((host.editItems?.size ?: 0) > 1 &&
-            !apincer.android.mmate.pro.ProGate.check(requireActivity(), apincer.android.mmate.pro.ProFeature.BATCH_TAGS)) return
-        val model = host.viewModel
-        host.startProgressBar()
-        requireActivity().currentFocus?.clearFocus()
-        val drafts = ArrayList(host.editItems ?: emptyList())
-        // Read Compose state on Main, and give background writers independent copies.
-        drafts.forEach { buildPendingTags(it) }
-        val itemsToSave = drafts.map { it.copy() }
-        host.setSaveInProgress(true)
-        CompletableFuture.supplyAsync({
-            model.commitArtwork()
-            var success = 0
-            val failed = mutableListOf<String>()
-            itemsToSave.forEachIndexed { index, tag ->
-                model.applyArtworkToTrack(tag)
-                val saved = try { fileRepos.setMusicTag(tag) } catch (e: Exception) {
-                    Log.e("TagsEditorFragment", "Save failed for ${tag.path}", e)
-                    false
-                }
-                if (saved) success++ else failed.add(java.io.File(tag.path).name)
-                host.runOnUiThread { host.updateProgressBar("${index + 1}/${itemsToSave.size}") }
-            }
-            Pair(success, failed)
-        }, MusicMateExecutors.getExecutorService()).whenComplete { result, exception ->
-            host.runOnUiThread {
-                val success = result?.first ?: 0
-                val failures = result?.second ?: itemsToSave.map { java.io.File(it.path).name }
-                val allSaved = model.recordSaveResult(success, if (exception != null) itemsToSave.size else failures.size)
-                if (success > 0) host.setSaved(true)
-                host.setDirty(!allSaved)
-                host.completeSaveFeedback(allSaved && success > 0)
-                if (!host.isDestroyed) {
-                    host.stopProgressBar()
-                    if (allSaved) {
-                        host.refreshDisplayTag()
-                        Toast.makeText(host, host.resources.getQuantityString(R.plurals.toast_saved_songs, success, success), Toast.LENGTH_SHORT).show()
-                        onComplete?.run()
-                    } else {
-                        com.google.android.material.dialog.MaterialAlertDialogBuilder(host)
-                            .setTitle("Some tags weren’t saved")
-                            .setMessage("Saved $success of ${itemsToSave.size}. Your edits are retained.\n\n" + failures.joinToString("\n"))
-                            .setPositiveButton("Retry") { _, _ -> doSaveMediaItem(onComplete) }
-                            .setNegativeButton("Keep editing", null)
-                            .show()
-                    }
-                }
-            }
-        }
+        activity?.currentFocus?.clearFocus()
+        tagsActivity.doSaveMediaItemsDirectly(onComplete)
     }
 
     private fun buildPendingTags(tagUpdate: Track) {
         val multi = (tagsActivity.editItems?.size ?: 0) > 1
-
-        if (!multi || editorState.titleModified) tagUpdate.title = buildTag(editorState.title, tagUpdate.title, editorState.titleModified, multi)
-        if (!multi || editorState.trackModified) tagUpdate.track = buildTag(editorState.track, tagUpdate.track, editorState.trackModified, multi)
-        if (!multi || editorState.albumModified) tagUpdate.album = buildTag(editorState.album, tagUpdate.album, editorState.albumModified, multi)
-        if (!multi || editorState.artistModified) tagUpdate.artist = buildTag(editorState.artist, tagUpdate.artist, editorState.artistModified, multi)
-        if (!multi || editorState.albumArtistModified) tagUpdate.albumArtist = buildTag(editorState.albumArtist, tagUpdate.albumArtist, editorState.albumArtistModified, multi)
-        if (!multi || editorState.genreModified) tagUpdate.genre = buildTag(editorState.genre, tagUpdate.genre, editorState.genreModified, multi)
-        if (!multi || editorState.moodModified) tagUpdate.mood = buildTag(editorState.mood, tagUpdate.mood, editorState.moodModified, multi)
-        if (!multi || editorState.styleModified) tagUpdate.style = buildTag(editorState.style, tagUpdate.style, editorState.styleModified, multi)
-        if (!multi || editorState.originModified) tagUpdate.origin = buildTag(editorState.origin, tagUpdate.origin, editorState.originModified, multi)
-        // Store the same names a rescan would read back (e.g. "R&B / Soul" -> "R&B")
-        tagUpdate.genre = TagVocabulary.normalize(TagVocabulary.Field.GENRE, tagUpdate.genre)
-        tagUpdate.mood = TagVocabulary.normalize(TagVocabulary.Field.MOOD, tagUpdate.mood)
-        tagUpdate.style = TagVocabulary.normalize(TagVocabulary.Field.STYLE, tagUpdate.style)
-        tagUpdate.origin = TagVocabulary.normalize(TagVocabulary.Field.ORIGIN, tagUpdate.origin)
-        if (!multi || editorState.publisherModified) tagUpdate.publisher = buildTag(editorState.publisher, tagUpdate.publisher, editorState.publisherModified, multi)
-        if (!multi || editorState.yearModified) tagUpdate.year = buildTag(editorState.year, tagUpdate.year, editorState.yearModified, multi)
-    }
-
-    private fun buildTag(newVal: String, oldVal: String?, isModified: Boolean = true, multi: Boolean = false): String {
-        return TagsEditorState.valueForSave(newVal, oldVal, isModified, multi)
+        tagsActivity.viewModel.buildPendingTags(tagUpdate, multi)
     }
 
     fun doShowReadTagsPreview() {

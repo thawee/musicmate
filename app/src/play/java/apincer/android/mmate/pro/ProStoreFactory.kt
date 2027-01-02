@@ -22,6 +22,9 @@ object ProStoreFactory {
 }
 
 private class PlayProStore(context: Context) : ProStore {
+    private val appContext = context.applicationContext
+    private val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private var pendingPurchaseActivity: java.lang.ref.WeakReference<Activity>? = null
     private val prefs = context.getSharedPreferences("pro", Context.MODE_PRIVATE)
     private val entitlement = ProEntitlement(
         cache = object : EntitlementCache {
@@ -70,16 +73,27 @@ private class PlayProStore(context: Context) : ProStore {
         })
     }
 
-    private fun queryOwned() {
+    private fun queryOwned(userTriggered: Boolean = false) {
         val params = QueryPurchasesParams.newBuilder().setProductType(BillingClient.ProductType.INAPP).build()
         client.queryPurchasesAsync(params) { result, purchases ->
+            val ok = result.responseCode == BillingClient.BillingResponseCode.OK
             entitlement.onQuery(
-                if (result.responseCode == BillingClient.BillingResponseCode.OK) {
+                if (ok) {
                     OwnedQuery.Success(purchases.map(::owned))
                 } else {
                     OwnedQuery.Failure(result.responseCode)
                 }
             )
+            if (userTriggered) {
+                val message = when {
+                    !ok -> "Google Play unavailable. Try again later."
+                    entitlement.isPro.value -> "MusicMate Pro restored."
+                    else -> "No MusicMate Pro purchase found on this account."
+                }
+                mainHandler.post {
+                    android.widget.Toast.makeText(appContext, message, android.widget.Toast.LENGTH_LONG).show()
+                }
+            }
         }
     }
 
@@ -90,22 +104,22 @@ private class PlayProStore(context: Context) : ProStore {
             .build()
         val params = QueryProductDetailsParams.newBuilder().setProductList(listOf(product)).build()
         client.queryProductDetailsAsync(params) { result, details ->
-            if (result.responseCode != BillingClient.BillingResponseCode.OK) return@queryProductDetailsAsync
+            if (result.responseCode != BillingClient.BillingResponseCode.OK) {
+                pendingPurchaseActivity = null
+                return@queryProductDetailsAsync
+            }
             val found = details.productDetailsList.firstOrNull { it.productId == PRO_PRODUCT_ID }
             productDetails = found
             formattedPrice.value = found?.let(::offer)?.formattedPrice
+            val activity = pendingPurchaseActivity?.get()
+            pendingPurchaseActivity = null
+            if (found != null && activity != null && !activity.isFinishing && !activity.isDestroyed) {
+                mainHandler.post { launchFlow(activity, found) }
+            }
         }
     }
 
-    private fun offer(details: ProductDetails): ProductDetails.OneTimePurchaseOfferDetails? =
-        details.oneTimePurchaseOfferDetailsList?.firstOrNull() ?: details.oneTimePurchaseOfferDetails
-
-    override fun purchase(activity: Activity): Boolean {
-        val details = productDetails
-        if (details == null) {
-            queryProduct() // perhaps ready next time
-            return false
-        }
+    private fun launchFlow(activity: Activity, details: ProductDetails): Boolean {
         val productParams = BillingFlowParams.ProductDetailsParams.newBuilder()
             .setProductDetails(details)
             .apply { offer(details)?.offerToken?.let(::setOfferToken) }
@@ -114,7 +128,20 @@ private class PlayProStore(context: Context) : ProStore {
         return client.launchBillingFlow(activity, flow).responseCode == BillingClient.BillingResponseCode.OK
     }
 
-    override fun restore() = queryOwned()
+    private fun offer(details: ProductDetails): ProductDetails.OneTimePurchaseOfferDetails? =
+        details.oneTimePurchaseOfferDetailsList?.firstOrNull() ?: details.oneTimePurchaseOfferDetails
+
+    override fun purchase(activity: Activity): Boolean {
+        val details = productDetails
+        if (details == null) {
+            pendingPurchaseActivity = java.lang.ref.WeakReference(activity)
+            queryProduct()
+            return true
+        }
+        return launchFlow(activity, details)
+    }
+
+    override fun restore() = queryOwned(userTriggered = true)
 
     private fun acknowledge(token: String) {
         val params = AcknowledgePurchaseParams.newBuilder().setPurchaseToken(token).build()

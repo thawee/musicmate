@@ -107,6 +107,10 @@ final class RendererSessionPlayer extends SimpleBasePlayer {
                 COMMAND_PLAY_PAUSE, COMMAND_GET_CURRENT_MEDIA_ITEM, COMMAND_GET_TIMELINE, COMMAND_GET_METADATA,
                 COMMAND_SEEK_TO_NEXT, COMMAND_SEEK_TO_NEXT_MEDIA_ITEM,
                 COMMAND_SEEK_TO_PREVIOUS, COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM);
+        if (service.getQueueManager() != null
+                && service.getQueueManager().getSource() == apincer.music.core.repository.QueueManager.Source.MANUAL) {
+            commands.addAll(COMMAND_SET_SHUFFLE_MODE, COMMAND_SET_REPEAT_MODE);
+        }
         if (seekable) commands.add(COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM);
         boolean volumeKnown = s.volume() >= 0;
         if (volumeKnown) {
@@ -114,8 +118,19 @@ final class RendererSessionPlayer extends SimpleBasePlayer {
                     COMMAND_ADJUST_DEVICE_VOLUME, COMMAND_ADJUST_DEVICE_VOLUME_WITH_FLAGS);
         }
         long position = Math.max(0, s.positionNow());
+        boolean shuffle = service.getQueueManager() != null && service.getQueueManager().isShuffle();
+        int repeat = REPEAT_MODE_OFF;
+        if (service.getQueueManager() != null) {
+            switch (service.getQueueManager().getRepeatMode()) {
+                case ALL -> repeat = REPEAT_MODE_ALL;
+                case ONE -> repeat = REPEAT_MODE_ONE;
+                default -> repeat = REPEAT_MODE_OFF;
+            }
+        }
         return new State.Builder()
                 .setAvailableCommands(commands.build())
+                .setShuffleModeEnabled(shuffle)
+                .setRepeatMode(repeat)
                 .setPlaylist(ImmutableList.of(new MediaItemData.Builder(track.getId())
                         .setMediaItem(item)
                         .setDurationUs(seekable ? s.durationMs() * 1000 : C.TIME_UNSET)
@@ -140,6 +155,23 @@ final class RendererSessionPlayer extends SimpleBasePlayer {
             snapshot = s.with(playWhenReady ? PlaybackState.State.PLAYING : PlaybackState.State.PAUSED, s.positionNow(), s.volume());
         }
         if (playWhenReady) service.resumePlayer(); else service.pausePlayer();
+        return Futures.immediateVoidFuture();
+    }
+
+    @NonNull
+    @Override
+    protected ListenableFuture<?> handleSetShuffleModeEnabled(boolean shuffleModeEnabled) {
+        handler.post(() -> service.setShuffleMode(shuffleModeEnabled));
+        return Futures.immediateVoidFuture();
+    }
+
+    @NonNull
+    @Override
+    protected ListenableFuture<?> handleSetRepeatMode(int repeatMode) {
+        handler.post(() -> {
+            String mode = repeatMode == REPEAT_MODE_ALL ? "ALL" : repeatMode == REPEAT_MODE_ONE ? "ONE" : "OFF";
+            service.setRepeatMode(mode);
+        });
         return Futures.immediateVoidFuture();
     }
 

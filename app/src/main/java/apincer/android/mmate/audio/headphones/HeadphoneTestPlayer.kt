@@ -176,7 +176,7 @@ private class AndroidHeadphoneTestOutput(context: Context, private val endpoint:
     private val focusLost = AtomicBoolean(false)
     private val attributes = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
         .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build()
-    private val focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE)
+    private val focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
         .setAudioAttributes(attributes).setOnAudioFocusChangeListener({ change ->
             if (change <= 0) focusLost.set(true)
         }, Handler(Looper.getMainLooper())).build()
@@ -186,6 +186,7 @@ private class AndroidHeadphoneTestOutput(context: Context, private val endpoint:
 
     init {
         check(matchesEndpoint()) { "The headphone output changed. Select it again." }
+        apincer.android.mmate.service.MusicMateServiceImpl.pauseIfPlaying()
         check(audioManager.requestAudioFocus(focus) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
             "Audio focus was unavailable. Stop other audio and try again."
         }

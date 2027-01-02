@@ -330,7 +330,7 @@ fun HeadphoneAudioSettings(initialOutput: CalibrationOutput? = null, quick: Bool
         onModeCompare = { side -> targetEndpoint?.let { HeadphoneDsp.setModeComparison(it.key, side) } },
         onPreviewEnd = { targetEndpoint?.let { HeadphoneDsp.clearCustomPreview(it.key) } },
         onCreateProfile = { creatingProfile = true },
-        speakerControls = if (useLegacy) ({ LegacySpeakerSoundModes(compact = true, busy = busy, showStatus = false) }) else null,
+        speakerControls = if (useLegacy) ({ LegacySpeakerSoundModes(compact = true, busy = busy, showStatus = false, remoteTarget = remoteTarget) }) else null,
         speakerStatus = if (useLegacy) ({ LegacySpeakerStatus(busy = busy, remoteTarget = remoteTarget) }) else null,
         remoteTarget = remoteTarget
     ) else {
@@ -340,7 +340,7 @@ fun HeadphoneAudioSettings(initialOutput: CalibrationOutput? = null, quick: Bool
         choices = CorrectionProfiles.choices(speakers, library.profiles),
         selectedName = status.profile?.name ?: if (useLegacy) speakerChoice.profileName else null,
         onMicrophone = openMicrophone,
-        speakerControls = if (useLegacy) ({ LegacySpeakerSoundModes(busy = busy, showStatus = false) }) else null,
+        speakerControls = if (useLegacy) ({ LegacySpeakerSoundModes(busy = busy, showStatus = false, remoteTarget = remoteTarget) }) else null,
         speakerStatus = if (useLegacy) ({ LegacySpeakerStatus(busy = busy, remoteTarget = remoteTarget) }) else null,
         remoteTarget = remoteTarget,
         onFile = { fileOutput = output; picker.launch(arrayOf("text/*", "application/octet-stream")) },
@@ -474,14 +474,18 @@ internal fun HeadphoneEqControls(
             if (status.binding.soundMode != SoundMode.REFERENCE) ModeComparisonControls(
                 listOf(status.endpoint?.key, profile?.id, status.binding),
                 canEnable && status.active && remoteTarget == null, onModeCompare)
-            NightListeningControl(status.binding.nightListening, canEnable, status.active, onNightListening)
-            CrossfeedControl(status.binding.crossfeed, canEnable, status.active, onCrossfeed)
+            NightListeningControl(status.binding.nightListening, canEnable, status.active && remoteTarget == null, onNightListening)
+            if (status.endpoint?.speaker != true && profile?.output != CalibrationOutput.SPEAKER) {
+                CrossfeedControl(status.binding.crossfeed, canEnable, status.active && remoteTarget == null, onCrossfeed)
+            }
             QuietListeningControl(status.binding.quietListening, canEnable, status.active && remoteTarget == null, onQuietListening)
             TuningDisclosure("Response curve") {
-                TuningResponseCurve(settings.bands, status.binding.soundMode, active = status.active, previewState = tuningAudibility(status).label, settings = settings)
+                TuningResponseCurve(settings.bands, status.binding.soundMode, active = status.active && remoteTarget == null,
+                    previewState = tuningAudibility(status, remoteTarget).label, settings = settings)
             }
         }
         speakerControls?.invoke()
+        VolumeLevelingControl(remoteTarget)
         HorizontalDivider(color = MusicMateDesignTokens.Surfaces.BorderSubtle)
         TuningDisclosure("Correction", selectedName ?: "None · optional") {
             CorrectionProfileSelector(choices, status.profile?.id, selectedName, output, canEdit, onSelect,
@@ -511,14 +515,27 @@ internal fun HeadphoneEqControls(
                     TextButton(onClick = onFile, enabled = !busy, modifier = Modifier.weight(1f)) { Text("Import text file", color = MusicMateDesignTokens.Text.Secondary) }
                     TextButton(onClick = onPaste, enabled = !busy, modifier = Modifier.weight(1f)) { Text("Paste profile", color = MusicMateDesignTokens.Text.Secondary) }
                 }
-                if (status.endpoint?.supports(output) != true && library.profiles.any { it.manual != null && it.output == output }) {
-                    TuningLabel("Saved listening profiles")
-                    library.profiles.filter { it.manual != null && it.output == output }.forEach { profile ->
+                if (library.profiles.isNotEmpty()) {
+                    TuningLabel("Saved profiles")
+                    library.profiles.forEach { profile ->
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            TextButton(onClick = { onManual(profile) }, enabled = !busy, modifier = Modifier.weight(1f)) {
-                                Text(profile.name, color = Color.White, modifier = Modifier.fillMaxWidth())
+                            if (profile.manual != null) {
+                                TextButton(onClick = { onManual(profile) }, enabled = !busy, modifier = Modifier.weight(1f)) {
+                                    Text(profile.name, color = Color.White, modifier = Modifier.fillMaxWidth())
+                                }
+                            } else {
+                                Text(
+                                    text = profile.name,
+                                    color = Color.White,
+                                    fontSize = 14.sp,
+                                    modifier = Modifier.weight(1f).padding(start = 12.dp)
+                                )
                             }
-                            TextButton(onClick = { deleting = profile }, enabled = !busy, modifier = Modifier.semantics { contentDescription = "Delete ${profile.name}" }) {
+                            TextButton(
+                                onClick = { deleting = profile },
+                                enabled = !busy,
+                                modifier = Modifier.semantics { contentDescription = "Delete ${profile.name}" }
+                            ) {
                                 Text("Delete", color = MusicMateDesignTokens.Status.Destructive)
                             }
                         }

@@ -124,13 +124,32 @@ class LevelingPcmTest {
     }
 
     @Test
-    fun levelingAppliesOnAUsbDacWithoutHeadphoneEq() {
-        CarDsp.updateRoute(listOf(mockk<AudioDeviceInfo> {
+    fun unconsentedUsbDacStaysBitExactAndConsentedUsbAppliesLeveling() {
+        val usbDevice = mockk<AudioDeviceInfo> {
             every { type } returns AudioDeviceInfo.TYPE_USB_DEVICE
             every { address } returns "test-usb"
             every { productName } returns "Test USB"
-        }))
+        }
+        every { HeadphoneDsp.current } returns HeadphoneDsp.Selection(
+            handlesRoute = true,
+            settings = null,
+            speakerEligible = false,
+            driveEligible = false,
+            usbBypassed = true
+        )
+        CarDsp.updateRoute(listOf(usbDevice))
         gain = 0.5
+        output(C.ENCODING_PCM_24BIT).write(int24(4_000_000), 1, 0)
+        assertArrayEquals(intArrayOf(4_000_000), samples24())
+
+        every { HeadphoneDsp.current } returns HeadphoneDsp.Selection(
+            handlesRoute = true,
+            settings = null,
+            speakerEligible = false,
+            driveEligible = false,
+            usbBypassed = false
+        )
+        written.reset()
         output(C.ENCODING_PCM_24BIT).write(int24(4_000_000), 1, 0)
         assertArrayEquals(intArrayOf(2_000_000), samples24())
 

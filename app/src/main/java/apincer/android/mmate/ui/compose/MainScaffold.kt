@@ -179,6 +179,7 @@ fun MainScaffold(
         navigationState = navigationState,
         state = state,
         callbacks = callbacks,
+        isDrawerOpen = drawerState.isOpen,
         libraryContent = {
     ModalNavigationDrawer(
         drawerState = drawerState,
@@ -496,7 +497,8 @@ fun MainScaffold(
             if (useExpandedNavigation) {
                 ExpandedNavigationRail(
                     activeItemId = activeItemId,
-                    onNavigationItemClick = onNavigationItemClick
+                    onNavigationItemClick = onNavigationItemClick,
+                    onOpenMenu = { coroutineScope.launch { drawerState.open() } }
                 )
             }
             Box(
@@ -634,14 +636,16 @@ fun MainScaffold(
                 )
             }
 
-            PlaybackMessageHost(
-                state = state,
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .navigationBarsPadding()
-                    // Sits above the 76dp dock and its 8dp margin so Play stays reachable
-                    .padding(bottom = if (dockVisible) 92.dp else 8.dp)
-            )
+            if (navigationState.overlayRoute == null) {
+                PlaybackMessageHost(
+                    state = state,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .navigationBarsPadding()
+                        // Sits above the 76dp dock and its 8dp margin so Play stays reachable
+                        .padding(bottom = if (dockVisible) 92.dp else 8.dp)
+                )
+            }
         }
         }
     }
@@ -678,7 +682,7 @@ fun MainScaffold(
     if (state.showCreateSmartPlaylistDialog.value) {
         val context = LocalContext.current
         CreateSmartPlaylistDialog(
-            availableTracks = state.tracks,
+            availableTracks = null,
             onDismiss = { state.showCreateSmartPlaylistDialog.value = false },
             onSave = { newEntry ->
                 apincer.music.core.repository.PlaylistRepository.saveCustomPlaylist(context, newEntry)
@@ -687,12 +691,16 @@ fun MainScaffold(
             }
         )
     }
+    androidx.activity.compose.BackHandler(enabled = drawerState.isOpen) {
+        coroutineScope.launch { drawerState.close() }
+    }
 }
 
 @Composable
 private fun ExpandedNavigationRail(
     activeItemId: Int,
-    onNavigationItemClick: (Int) -> Unit
+    onNavigationItemClick: (Int) -> Unit,
+    onOpenMenu: () -> Unit = {}
 ) {
     val largeText = LocalDensity.current.fontScale >= 1.3f
     val destinations = listOf(
@@ -707,14 +715,14 @@ private fun ExpandedNavigationRail(
         modifier = Modifier.fillMaxHeight(),
         containerColor = drawerBg,
         header = {
-            Icon(
-                painter = painterResource(id = R.drawable.ic_nav_musicmate_menu),
-                contentDescription = null,
-                tint = drawerGold,
-                modifier = Modifier
-                    .padding(vertical = 12.dp)
-                    .size(28.dp)
-            )
+            IconButton(onClick = onOpenMenu) {
+                Icon(
+                    painter = painterResource(id = R.drawable.ic_nav_musicmate_menu),
+                    contentDescription = "Open navigation menu",
+                    tint = drawerGold,
+                    modifier = Modifier.size(28.dp)
+                )
+            }
         }
     ) {
         // A landscape phone is too short for all five items: scroll instead of overlapping

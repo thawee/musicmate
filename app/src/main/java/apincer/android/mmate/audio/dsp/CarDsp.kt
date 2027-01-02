@@ -64,13 +64,18 @@ object CarDsp {
     val routeEligible: Boolean get() = HeadphoneDsp.current.speakerEligible
 
     @JvmStatic
+    val usbBypassed: Boolean get() = HeadphoneDsp.current.usbBypassed
+
+    @JvmStatic
     fun effectiveTarget(): CarDspSettings? = effectiveTarget(HeadphoneDsp.current)
 
     internal fun effectiveTarget(headphone: HeadphoneDsp.Selection, driveStep: Int = DriveLoudness.step): CarDspSettings? {
-        if (headphone.handlesRoute) return headphone.settings
-        if (!headphone.speakerEligible) return null
-        val base = target
-        if (driveStep == 0) return base
+        val base = when {
+            headphone.handlesRoute -> headphone.settings
+            headphone.speakerEligible -> target
+            else -> return null
+        }
+        if (driveStep == 0 || !headphone.driveEligible) return base
         val cached = drivenCache
         if (cached != null && cached.base === base && cached.step == driveStep) return cached.settings
         // One instance per (target, step): a new object every block would restart the crossfade each time
@@ -135,16 +140,18 @@ class CarDspProcessor(
      * [dspAllowed] false runs leveling alone, for input the DSP leaves untouched on this route.
      */
     fun beginBlock(levelingGain: Double = 1.0, dspAllowed: Boolean = true): Boolean {
+        val route = HeadphoneDsp.current
+        // Unconsented USB DACs stay bit-exact: bypass both DSP and ReplayGain leveling.
+        val effectiveGain = if (route.usbBypassed) 1.0 else levelingGain
         if (snapGain) {
             snapGain = false
-            gain = levelingGain
-            gainTarget = levelingGain
-        } else if (levelingGain != gainTarget) {
+            gain = effectiveGain
+            gainTarget = effectiveGain
+        } else if (effectiveGain != gainTarget) {
             gainFrom = gain
-            gainTarget = levelingGain
+            gainTarget = effectiveGain
             rampPosition = 0
         }
-        val route = HeadphoneDsp.current
         val wanted = CarDsp.effectiveTarget(route)
         if (!route.speakerEligible && wanted == null) {
             // A route change or revoked USB consent must not carry the old correction into USB.

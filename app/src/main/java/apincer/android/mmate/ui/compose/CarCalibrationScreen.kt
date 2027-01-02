@@ -485,7 +485,7 @@ private fun Result(step: CalibrationWizard.Step.Result, unprocessedMic: Boolean,
     )
     Spacer(Modifier.height(8.dp))
     Small(if (headphone) "Saving selects this correction for this output. USB EQ still needs its explicit enable switch."
-        else "Saving activates this tuning. Return to the centre spot to check it.")
+        else "Saving saves this tuning for this speaker. USB output still requires enabling USB EQ in MateTune. Return to the centre spot to check it.")
     // Keep the name editable, but never show the old graph under a newly selected target.
     if (step.pendingTarget != null) return
     if (step.stereo == null && target != null) {
@@ -579,7 +579,7 @@ private fun Done(step: CalibrationWizard.Step.Done, headphone: Boolean = false) 
         true -> Verdict(if (profile.excludedBandsHz.isEmpty() && !step.partialCheck) "Check passed, within ±3 dB" else "Reliable frequencies passed, within ±3 dB", "Largest difference %.1f dB.".format(worst), MusicMateDesignTokens.Brand.AcousticTeal)
         false -> Verdict("Off by up to %.1f dB".format(worst), if (headphone) "The correction is saved for this output. Reseating and measuring again may get closer." else "The correction is saved. Check again at the original centre spot to confirm the difference.", MusicMateDesignTokens.Brand.GoldAmber)
         null -> Verdict("Not checked", (if (step.checkSkipped) "The check sweep was skipped." else "The check sweep could not be measured.") +
-            if (headphone) " The correction is saved for this output." else " The correction is saved and active.", MusicMateDesignTokens.Brand.GoldAmber)
+            if (headphone) " The correction is saved for this output." else " The correction is saved for this speaker.", MusicMateDesignTokens.Brand.GoldAmber)
     }
     step.checkProblem?.let { Notice(it) }
     if (step.retry != null) {

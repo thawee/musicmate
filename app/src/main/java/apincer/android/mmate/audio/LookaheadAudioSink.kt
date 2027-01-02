@@ -121,8 +121,9 @@ class LookaheadAudioSink(
         val sourceWidth = sourceWidth(format)
         require(buffer.remaining() % (sourceWidth * channels) == 0) { "PCM buffer must contain whole frames" }
         if (baseTimeUs == null) baseTimeUs = presentationTimeUs
-        dsp.beginBlock(levelingGain())
-        val active = dsp.isDspActive || peakProtection()
+        val usbBypassed = apincer.android.mmate.audio.dsp.CarDsp.usbBypassed
+        dsp.beginBlock(if (usbBypassed) 1.0 else levelingGain())
+        val active = !usbBypassed && (dsp.isDspActive || peakProtection())
         delayed = delayed || active
         val target = conversionBuffer(buffer.remaining() / sourceWidth * outputWidth())
         val source = buffer.duplicate().order(ByteOrder.LITTLE_ENDIAN)

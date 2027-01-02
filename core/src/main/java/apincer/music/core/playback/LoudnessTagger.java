@@ -51,7 +51,16 @@ public final class LoudnessTagger {
     public static LoudnessTagger create(TagRepository tagRepos) {
         return new LoudnessTagger(
                 track -> FFMpegHelper.measureLoudness(track.getPath(), track.getAudioDuration()),
-                ReplayGainManager.getInstance()::writeReplayGainToFile,
+                (path, trackLoudness, albumLoudness) -> {
+                    boolean written = ReplayGainManager.getInstance().writeReplayGainToFile(path, trackLoudness, albumLoudness);
+                    if (written) {
+                        java.io.File file = new java.io.File(path);
+                        if (file.exists()) {
+                            tagRepos.updateFileLastModified(path, file.lastModified());
+                        }
+                    }
+                    return written;
+                },
                 track -> isBlank(track.getAlbum()) ? List.of()
                         : tagRepos.findByAlbumAndAlbumArtist(track.getAlbum(), track.getAlbumArtist(), 0, 0));
     }

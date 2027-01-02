@@ -312,12 +312,32 @@ fun QueuePage(
                     results.filter { !it.isContainer && it.path != null && File(it.path).isFile }
                 }
                 if (playableTracks.isNotEmpty()) {
-                    withContext(Dispatchers.IO) {
-                        manager.playFrom(playableTracks, playableTracks[0])
+                    val beforeAndKept = withContext(Dispatchers.IO) {
+                        val before = manager.snapshot()
+                        val kept = manager.playFrom(playableTracks, playableTracks[0])
+                        before to kept
                     }
-                    source = manager.source
-                    state.updateTracks(manager.songs.toList())
+                    syncFromManager(manager)
                     onTrackClicked(playableTracks[0])
+                    if (!beforeAndKept.first.isEmpty) {
+                        val (before, kept) = beforeAndKept
+                        scope.launch {
+                            snackbarHostState.currentSnackbarData?.dismiss()
+                            val msg = if (kept > 0) context.resources.getQuantityString(R.plurals.notice_added_songs_kept, kept, kept)
+                            else context.resources.getQuantityString(R.plurals.notice_queue_replaced, 1)
+                            val result = snackbarHostState.showSnackbar(
+                                message = msg,
+                                actionLabel = context.getString(R.string.queue_undo),
+                                duration = SnackbarDuration.Short
+                            )
+                            if (result == SnackbarResult.ActionPerformed) {
+                                withContext(Dispatchers.IO) {
+                                    manager.restoreAround(before, manager.currentTrack)
+                                }
+                                syncFromManager(manager)
+                            }
+                        }
+                    }
                 } else {
                     sourceError = QueueError(context.getString(R.string.queue_error_no_playable, entry.name.orEmpty())) { playPlaylist(entry) }
                 }
@@ -391,24 +411,15 @@ fun QueuePage(
         }
     }
 
-    // QueueManager has no insert-at-index: add the track back, then move it to its old slot
-    // through the same path as a drag, so the host syncs the count, duration and playing key
-    fun restoreTrack(m: QueueManager, track: Track, index: Int) {
+    fun restoreTrack(m: QueueManager, track: Track, index: Int, wasAnchor: Boolean, wasSmart: Boolean, wasPlayNext: Boolean) {
         scope.launch {
             try {
                 val songs = withContext(Dispatchers.IO) {
-                    m.addPlayingQueue(track)
+                    m.restoreRemovedTrack(track, index, wasAnchor, wasSmart, wasPlayNext)
                     m.songs.toList()
                 }
-                val at = songs.indexOfFirst { it.id == track.id }
-                if (at == -1) {
-                    snackbarHostState.showSnackbar(context.getString(R.string.queue_undo_failed))
-                    return@launch
-                }
-                val target = index.coerceAtMost(songs.size - 1)
+                syncFromManager(m)
                 state.updateTracks(songs)
-                state.moveTrack(at, target)
-                onMoveTrack(at, target)
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -419,8 +430,12 @@ fun QueuePage(
     }
 
     fun removeTrack(track: Track, index: Int) {
+        val m = manager
+        val wasAnchor = m != null && (m.currentIndex == index || track.uniqueKey == state.currentPlayingKey)
+        val wasSmart = m?.isSmartSuggested(track.id) == true
+        val wasPlayNext = m?.isPlayNext(track.id) == true
         onTrackRemoved(track, index)
-        val m = manager ?: return
+        if (m == null) return
         val title = track.title?.takeIf { it.isNotBlank() } ?: context.getString(R.string.queue_unknown_title)
         scope.launch {
             // Only the latest removal can be undone: older indexes are stale by now
@@ -430,7 +445,7 @@ fun QueuePage(
                 actionLabel = context.getString(R.string.queue_undo),
                 duration = SnackbarDuration.Short
             )
-            if (result == SnackbarResult.ActionPerformed) restoreTrack(m, track, index)
+            if (result == SnackbarResult.ActionPerformed) restoreTrack(m, track, index, wasAnchor, wasSmart, wasPlayNext)
         }
     }
 
@@ -475,6 +490,25 @@ fun QueuePage(
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
+        val queueListState = androidx.compose.foundation.lazy.rememberLazyListState()
+        val playingQueueIndex = remember(state.tracks, state.currentPlayingKey, manager?.currentIndex) {
+            if (!state.currentPlayingKey.isNullOrEmpty()) {
+                state.tracks.indexOfFirst { it.uniqueKey == state.currentPlayingKey }
+            } else {
+                manager?.currentIndex?.takeIf { it in state.tracks.indices } ?: -1
+            }
+        }
+        val pendingHints = GestureHints.rememberPendingHints(
+            listOf(GestureHints.HintType.SWIPE_QUEUE, GestureHints.HintType.DRAG_REORDER)
+        )
+        val scrollToPlaying: () -> Unit = {
+            if (playingQueueIndex >= 0) {
+                val hintOffset = if (showGestureHints && pendingHints.isNotEmpty()) 1 else 0
+                scope.launch {
+                    queueListState.animateScrollToItem(playingQueueIndex + hintOffset)
+                }
+            }
+        }
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -488,10 +522,11 @@ fun QueuePage(
                 activePlaylistName = activePlaylistName,
                 refreshing = refreshing,
                 caughtUp = caughtUp,
-                onJumpToPlaying = onJumpToPlaying,
+                onJumpToPlaying = scrollToPlaying,
                 onClearQueue = { confirmClear = true },
                 onOpenPlaylistPicker = { showPlaylistPicker = true },
-                canClear = state.tracks.isNotEmpty()
+                canClear = state.tracks.isNotEmpty(),
+                canJumpToPlaying = playingQueueIndex >= 0
             )
 
             // The list stays in list order while shuffled, so say what actually plays next
@@ -546,9 +581,6 @@ fun QueuePage(
             }
 
             // Gesture discovery hints for queue; the list's first item, so they scroll away
-            val pendingHints = GestureHints.rememberPendingHints(
-                listOf(GestureHints.HintType.SWIPE_QUEUE, GestureHints.HintType.DRAG_REORDER)
-            )
 
             if (state.tracks.isEmpty()) {
                 QueueEmptyState(
@@ -561,6 +593,7 @@ fun QueuePage(
             } else {
                 val currentIdx = manager?.currentIndex ?: -1
                 LazyColumn(
+                    state = queueListState,
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 16.dp)
                 ) {
@@ -577,8 +610,11 @@ fun QueuePage(
                         // QueueManager keeps one entry per track id, so the key survives a move
                         key = { _, track -> track.id }
                     ) { index, track ->
-                        val isPlaying = track.uniqueKey == state.currentPlayingKey ||
-                                (currentIdx in state.tracks.indices && state.tracks[currentIdx].id == track.id)
+                        val isPlaying = if (!state.currentPlayingKey.isNullOrEmpty()) {
+                            track.uniqueKey == state.currentPlayingKey
+                        } else {
+                            currentIdx in state.tracks.indices && state.tracks[currentIdx].id == track.id
+                        }
                         val isSmart = manager?.isSmartSuggested(track.id) == true
                         // Only tracks the user put next; the rest of a played list is just the list
                         val isNext = !isPlaying && !isSmart && index > currentIdx &&
@@ -663,10 +699,10 @@ fun QueuePage(
                                     onRemove = { removeTrack(track, index) },
                                     totalCount = state.tracks.size,
                                     artwork = trackArtwork,
-                                    onMoveTrack = { from, to ->
+                                    onMoveTrack = if (manager?.isShuffle == true) null else ({ from, to ->
                                         state.moveTrack(from, to)
                                         onMoveTrack(from, to)
-                                    }
+                                    })
                                 )
                             }
                         )
@@ -694,7 +730,8 @@ private fun CompactQueueHeader(
     onJumpToPlaying: () -> Unit,
     onClearQueue: () -> Unit,
     onOpenPlaylistPicker: () -> Unit,
-    canClear: Boolean
+    canClear: Boolean,
+    canJumpToPlaying: Boolean = true
 ) {
     val showDuration = UiLayoutPolicy.showQueueDuration(LocalConfiguration.current.screenWidthDp)
     val infiniteTransition = rememberInfiniteTransition(label = "pulse")
@@ -767,7 +804,7 @@ private fun CompactQueueHeader(
             horizontalArrangement = Arrangement.spacedBy(2.dp)
         ) {
             QueueHeaderAction(R.drawable.ic_baseline_playlist_play_24, stringResource(R.string.queue_action_load_playlist), onOpenPlaylistPicker)
-            QueueHeaderAction(R.drawable.ic_center_focus_strong_black_24dp, stringResource(R.string.queue_action_jump_to_playing), onJumpToPlaying)
+            QueueHeaderAction(R.drawable.ic_center_focus_strong_black_24dp, stringResource(R.string.queue_action_jump_to_playing), onJumpToPlaying, enabled = canJumpToPlaying)
             QueueHeaderAction(R.drawable.rounded_delete_24, stringResource(R.string.queue_action_clear), onClearQueue, enabled = canClear)
         }
     }
@@ -1136,47 +1173,49 @@ fun QueueItem(
             )
         }
 
-        // Vertical drag reorder: the gesture outlives each move, so it reads the latest values
-        val latestIndex by rememberUpdatedState(index)
-        val latestCount by rememberUpdatedState(totalCount)
-        val latestOnMove by rememberUpdatedState(onMoveTrack)
-        val threshold = with(LocalDensity.current) { 52.dp.toPx() }
-        Icon(
-            painter = painterResource(id = R.drawable.rounded_drag_indicator_24),
-            contentDescription = stringResource(R.string.queue_reorder),
-            tint = Color(0xFF757575),
-            modifier = Modifier
-                .size(48.dp)
-                .padding(12.dp)
-                .pointerInput(track.id, threshold) {
-                    var dragAccumulatedY = 0f
-                    // Where the row is now; latestIndex lags a frame behind each move
-                    var position = 0
-                    detectVerticalDragGestures(
-                        onDragStart = {
-                            dragAccumulatedY = 0f
-                            position = latestIndex
-                        },
-                        onDragEnd = { dragAccumulatedY = 0f },
-                        onDragCancel = { dragAccumulatedY = 0f },
-                        onVerticalDrag = { change, dragAmount ->
-                            change.consume()
-                            dragAccumulatedY += dragAmount
-                            if (dragAccumulatedY > threshold && position < latestCount - 1) {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                latestOnMove?.invoke(position, position + 1)
-                                position++
-                                dragAccumulatedY -= threshold
-                            } else if (dragAccumulatedY < -threshold && position > 0) {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                latestOnMove?.invoke(position, position - 1)
-                                position--
-                                dragAccumulatedY += threshold
+        if (onMoveTrack != null) {
+            // Vertical drag reorder: the gesture outlives each move, so it reads the latest values
+            val latestIndex by rememberUpdatedState(index)
+            val latestCount by rememberUpdatedState(totalCount)
+            val latestOnMove by rememberUpdatedState(onMoveTrack)
+            val threshold = with(LocalDensity.current) { 52.dp.toPx() }
+            Icon(
+                painter = painterResource(id = R.drawable.rounded_drag_indicator_24),
+                contentDescription = stringResource(R.string.queue_reorder),
+                tint = MusicMateDesignTokens.Text.Muted,
+                modifier = Modifier
+                    .size(48.dp)
+                    .padding(12.dp)
+                    .pointerInput(track.id, threshold) {
+                        var dragAccumulatedY = 0f
+                        // Where the row is now; latestIndex lags a frame behind each move
+                        var position = 0
+                        detectVerticalDragGestures(
+                            onDragStart = {
+                                dragAccumulatedY = 0f
+                                position = latestIndex
+                            },
+                            onDragEnd = { dragAccumulatedY = 0f },
+                            onDragCancel = { dragAccumulatedY = 0f },
+                            onVerticalDrag = { change, dragAmount ->
+                                change.consume()
+                                dragAccumulatedY += dragAmount
+                                if (dragAccumulatedY > threshold && position < latestCount - 1) {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    latestOnMove?.invoke(position, position + 1)
+                                    position++
+                                    dragAccumulatedY -= threshold
+                                } else if (dragAccumulatedY < -threshold && position > 0) {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    latestOnMove?.invoke(position, position - 1)
+                                    position--
+                                    dragAccumulatedY += threshold
+                                }
                             }
-                        }
-                    )
-                }
-        )
+                        )
+                    }
+            )
+        }
     }
 }
 

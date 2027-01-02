@@ -196,8 +196,8 @@ fun NowPlayingPage(
     val drivable = state.transportEnabled.value
     val playControlsEnabled = UiLayoutPolicy.playControlsEnabled(hasTrack, canStartPlayback, drivable)
     val seekControlsEnabled = UiLayoutPolicy.transportControlsEnabled(hasTrack, drivable)
-    // Shuffle, repeat and the sleep timer act on this phone's queue, so they stay on for a followed stream
-    val controlsEnabled = UiLayoutPolicy.transportControlsEnabled(hasTrack)
+    // Shuffle, repeat and the sleep timer act on this phone's queue: enabled when idle with a queue, disabled on followed streams
+    val controlsEnabled = drivable && (hasTrack || canStartPlayback)
     val bitmap = state.albumArt.value
     val duration = state.durationMs.value
     val progress = state.progressMs.value

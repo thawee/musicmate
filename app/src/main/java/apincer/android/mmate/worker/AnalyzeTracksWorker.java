@@ -83,10 +83,21 @@ public class AnalyzeTracksWorker extends Worker {
     private void analyze(FileRepository repos, TagRepository tagRepos, Track track) {
         try {
             TagReader.readExtras(getApplicationContext(), track);
-            track.setIsManaged(FileRepository.isManagedInLibrary(getApplicationContext(), track));
+            // Re-fetch before saving so concurrent tag edits, moves, or deletes are never reverted or resurrected
+            Track fresh = tagRepos.findById(track.getId());
+            if (fresh == null) return;
+            fresh.setDynamicRange(track.getDynamicRange());
+            fresh.setDrScore(track.getDrScore());
+            fresh.setMqaSampleRate(track.getMqaSampleRate());
+            if (track.getQualityInd() != null && track.getQualityInd().startsWith("MQA")) {
+                fresh.setQualityInd(track.getQualityInd());
+            } else if (fresh.getQualityInd() == null || fresh.getQualityInd().isEmpty()) {
+                fresh.setQualityInd(track.getQualityInd());
+            }
+            fresh.setIsManaged(FileRepository.isManagedInLibrary(getApplicationContext(), fresh));
             // re-try to extract embedded album art
-            repos.saveCoverartToCache(track);
-            tagRepos.saveTag(track);
+            repos.saveCoverartToCache(fresh);
+            tagRepos.saveTag(fresh);
         } catch (Exception | LinkageError e) {
             Log.e(TAG, "Failed to analyze " + track.getPath(), e);
         }

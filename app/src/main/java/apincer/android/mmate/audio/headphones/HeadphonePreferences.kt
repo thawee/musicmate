@@ -47,7 +47,7 @@ object HeadphonePreferences {
         require(old == null || old.manual != null) { "Imported profiles cannot be replaced with listening profiles." }
         val profiles = saved.profiles.filterNot { it.id == profile.id } + profile
         val bindings = if (endpoint == null) saved.bindings else {
-            val binding = saved.bindings[endpoint.key] ?: HeadphoneBinding()
+            val binding = saved.bindings[endpoint.key] ?: HeadphoneBinding.defaultForNew()
             val retainEnabled = binding.profileId == profile.id && binding.enabled
             // Saving is the user asking for this EQ; USB alone keeps its explicit consent switch
             saved.bindings + (endpoint.key to binding.copy(profileId = profile.id, enabled = retainEnabled || !endpoint.usb,
@@ -59,44 +59,44 @@ object HeadphonePreferences {
     @Synchronized
     fun select(context: Context, endpoint: HeadphoneEndpoint, profileId: String?) = update(context) {
         require(profileId == null || it.profiles.any { profile -> profile.id == profileId }) { "Choose a headphone profile." }
-        val old = it.bindings[endpoint.key] ?: HeadphoneBinding()
+        val old = it.bindings[endpoint.key] ?: HeadphoneBinding.defaultForNew()
         it.copy(bindings = it.bindings + (endpoint.key to old.copy(profileId = profileId)))
     }
 
     /** The USB control explicitly tells the user that enabling EQ changes the samples. */
     @Synchronized
     fun setEnabled(context: Context, endpoint: HeadphoneEndpoint, enabled: Boolean) = update(context) {
-        val old = it.bindings[endpoint.key] ?: HeadphoneBinding()
+        val old = it.bindings[endpoint.key] ?: HeadphoneBinding.defaultForNew()
         it.copy(bindings = it.bindings + (endpoint.key to old.copy(enabled = enabled, usbEqAllowed = endpoint.usb && enabled)))
     }
 
     @Synchronized
     fun adjust(context: Context, endpoint: HeadphoneEndpoint, bassDb: Double, trebleDb: Double) = update(context) {
-        val old = it.bindings[endpoint.key] ?: HeadphoneBinding()
+        val old = it.bindings[endpoint.key] ?: HeadphoneBinding.defaultForNew()
         it.copy(bindings = it.bindings + (endpoint.key to old.copy(bassDb = bassDb, trebleDb = trebleDb, soundMode = SoundMode.CUSTOM)))
     }
 
     @Synchronized
     fun setSoundMode(context: Context, endpoint: HeadphoneEndpoint, mode: SoundMode) = update(context) {
-        val old = it.bindings[endpoint.key] ?: HeadphoneBinding()
+        val old = it.bindings[endpoint.key] ?: HeadphoneBinding.defaultForNew()
         it.copy(bindings = it.bindings + (endpoint.key to old.copy(soundMode = mode)))
     }
 
     @Synchronized
     fun setNightListening(context: Context, endpoint: HeadphoneEndpoint, enabled: Boolean) = update(context) {
-        val old = it.bindings[endpoint.key] ?: HeadphoneBinding()
+        val old = it.bindings[endpoint.key] ?: HeadphoneBinding.defaultForNew()
         it.copy(bindings = it.bindings + (endpoint.key to old.copy(nightListening = enabled)))
     }
 
     @Synchronized
     fun setCrossfeed(context: Context, endpoint: HeadphoneEndpoint, enabled: Boolean) = update(context) {
-        val old = it.bindings[endpoint.key] ?: HeadphoneBinding()
+        val old = it.bindings[endpoint.key] ?: HeadphoneBinding.defaultForNew()
         it.copy(bindings = it.bindings + (endpoint.key to old.copy(crossfeed = enabled)))
     }
 
     @Synchronized
     fun setQuietListening(context: Context, endpoint: HeadphoneEndpoint, strength: Double) = update(context) {
-        val old = it.bindings[endpoint.key] ?: HeadphoneBinding()
+        val old = it.bindings[endpoint.key] ?: HeadphoneBinding.defaultForNew()
         it.copy(bindings = it.bindings + (endpoint.key to old.copy(quietListening = strength).normalized()))
     }
 

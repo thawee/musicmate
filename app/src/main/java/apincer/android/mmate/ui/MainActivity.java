@@ -451,9 +451,15 @@ public class MainActivity extends AppCompatActivity implements apincer.android.m
             String totalDurationStr = totalSec > 0 ? apincer.music.core.utils.StringUtils.formatDuration(totalSec, true) : "";
 
             List<Track> queueCopy = songs != null ? new ArrayList<>(songs) : Collections.emptyList();
+            boolean shuffle = qm.isShuffle();
+            int repeat = qm.getRepeatMode() == apincer.music.core.repository.QueueManager.RepeatMode.ALL ? 1
+                    : qm.getRepeatMode() == apincer.music.core.repository.QueueManager.RepeatMode.ONE ? 2 : 0;
             runOnUiThread(() -> {
                 apincer.android.mmate.ui.compose.MainScaffoldState.get().getQueueState().setManager(qm);
                 apincer.android.mmate.ui.compose.MainScaffoldState.updateQueue(queueCopy, playingKey, totalDurationStr);
+                apincer.android.mmate.ui.compose.NowPlayingState nps = apincer.android.mmate.ui.compose.MainScaffoldState.get().getNowPlayingState();
+                nps.isShuffle().setValue(shuffle);
+                nps.getRepeatMode().setValue(repeat);
             });
         }
     }
@@ -521,6 +527,12 @@ public class MainActivity extends AppCompatActivity implements apincer.android.m
                             String filterType = data.getStringExtra(KEY_FILTER_TYPE);
                             String filterText = data.getStringExtra(KEY_FILTER_KEYWORD);
                             if (currentCriteria != null) {
+                                currentCriteria.resetSearch();
+                                apincer.android.mmate.ui.compose.MainScaffoldState.updateSearchQuery("");
+                                if (SearchCriteria.TYPE.PLAYLIST.equals(currentCriteria.getType())) {
+                                    currentCriteria.setType(SearchCriteria.TYPE.LIBRARY);
+                                    currentCriteria.setKeyword(null);
+                                }
                                 currentCriteria.setFilterType(filterType);
                                 currentCriteria.setFilterText(filterText);
                             }
@@ -712,19 +724,21 @@ public class MainActivity extends AppCompatActivity implements apincer.android.m
     private void updateHeaderPanel(SearchResultStats stats) {
         SearchCriteria.TYPE type = currentCriteria.getType();
 
-        boolean isTopLevelCategoryDir = isEmpty(currentCriteria.getKeyword())
-                && !SearchCriteria.TYPE.LIBRARY.equals(type);
         boolean hasActiveFilter = (!(currentCriteria.getFilterType() == null || currentCriteria.getFilterType().isEmpty()));
+        boolean isTopLevelCategoryDir = isEmpty(currentCriteria.getKeyword())
+                && !SearchCriteria.TYPE.LIBRARY.equals(type)
+                && !hasActiveFilter
+                && !currentCriteria.isSearchMode();
         apincer.android.mmate.ui.compose.MainScaffoldState.get().getHasActiveMusicFilters().setValue(
                 hasActiveFilter || currentCriteria.isSearchMode());
-        int count = (isTopLevelCategoryDir || hasActiveFilter) ? apincer.android.mmate.ui.compose.ListInterop.getTracks().size()
+        int count = isTopLevelCategoryDir ? apincer.android.mmate.ui.compose.ListInterop.getTracks().size()
                 : ((stats != null) ? stats.getTotalCount() : apincer.android.mmate.ui.compose.ListInterop.getTracks().size());
-        double totalDuration = hasActiveFilter ? apincer.android.mmate.ui.compose.ListInterop.getTracks().stream().mapToDouble(Track::getAudioDuration).sum() : ((stats != null) ? stats.getTotalDuration() : apincer.android.mmate.ui.compose.ListInterop.getTracks().stream().mapToDouble(Track::getAudioDuration).sum());
+        double totalDuration = (stats != null) ? stats.getTotalDuration() : apincer.android.mmate.ui.compose.ListInterop.getTracks().stream().mapToDouble(Track::getAudioDuration).sum();
 
         boolean allSongs = SearchCriteria.TYPE.LIBRARY.equals(type)
                 && (isEmpty(currentCriteria.getKeyword()) || Constants.TITLE_ALL_SONGS.equals(currentCriteria.getKeyword()));
         String statText = "";
-        if (!allSongs && !isEmpty(currentCriteria.getKeyword())) {
+        if (hasActiveFilter || currentCriteria.isSearchMode() || (!allSongs && !isEmpty(currentCriteria.getKeyword()))) {
             if (count > 0) {
                 statText = StringUtils.formatSongSize(count) + (count == 1 ? " Song" : " Songs");
             }
@@ -976,6 +990,10 @@ public class MainActivity extends AppCompatActivity implements apincer.android.m
                 doHideSearch();
             }
         } else {
+            if (currentCriteria != null) {
+                currentCriteria.setFilterType(null);
+                currentCriteria.setFilterText(null);
+            }
             viewModel.search(currentCriteria, query.trim());
         }
     }
@@ -986,16 +1004,16 @@ public class MainActivity extends AppCompatActivity implements apincer.android.m
             return;
         }
 
+        if (currentCriteria != null && currentCriteria.isSearchMode()) {
+            doHideSearch();
+            return;
+        }
+
         if (currentCriteria != null && !(currentCriteria.getFilterType() == null || currentCriteria.getFilterType().isEmpty())) {
             currentCriteria.setFilterText(null);
             currentCriteria.setFilterType(null);
             apincer.android.mmate.ui.compose.ListInterop.updateRefreshing(true);
             viewModel.loadMusicItems(currentCriteria);
-            return;
-        }
-
-        if (currentCriteria != null && currentCriteria.isSearchMode()) {
-            doHideSearch();
             return;
         }
 
@@ -1101,19 +1119,20 @@ public class MainActivity extends AppCompatActivity implements apincer.android.m
     }
 
     public void onAudioHubShuffleToggle() {
-        if (playbackService != null) {
+        if (playbackService != null && playbackService.getQueueManager() != null) {
             if (explainSmartQueueOrder()) return;
-            boolean shuffle = !apincer.android.mmate.ui.compose.MainScaffoldState.get().getNowPlayingState().isShuffle().getValue();
+            boolean shuffle = !playbackService.getQueueManager().isShuffle();
             playbackService.setShuffleMode(shuffle);
             apincer.android.mmate.ui.compose.MainScaffoldState.get().getNowPlayingState().isShuffle().setValue(shuffle);
         }
     }
 
     public void onAudioHubRepeatToggle() {
-        if (playbackService != null) {
+        if (playbackService != null && playbackService.getQueueManager() != null) {
             if (explainSmartQueueOrder()) return;
-            int mode = apincer.android.mmate.ui.compose.MainScaffoldState.get().getNowPlayingState().getRepeatMode().getValue();
-            int nextMode = (mode == 0) ? 1 : (mode == 1) ? 2 : 0;
+            apincer.music.core.repository.QueueManager.RepeatMode current = playbackService.getQueueManager().getRepeatMode();
+            int nextMode = current == apincer.music.core.repository.QueueManager.RepeatMode.OFF ? 1
+                    : current == apincer.music.core.repository.QueueManager.RepeatMode.ALL ? 2 : 0;
             String modeStr = (nextMode == 1) ? "ALL" : (nextMode == 2) ? "ONE" : "OFF";
             playbackService.setRepeatMode(modeStr);
             apincer.android.mmate.ui.compose.MainScaffoldState.get().getNowPlayingState().getRepeatMode().setValue(nextMode);
@@ -1137,6 +1156,7 @@ public class MainActivity extends AppCompatActivity implements apincer.android.m
     }
 
     public void onAudioHubSeek(float progress) {
+        if (explainFollowedStream()) return;
         if (playbackService != null) {
             long duration = apincer.android.mmate.ui.compose.MainScaffoldState.get().getNowPlayingState().getDurationMs().getValue();
             if (duration > 0) playbackService.seekTo((long) (progress * duration));
@@ -1144,6 +1164,7 @@ public class MainActivity extends AppCompatActivity implements apincer.android.m
     }
 
     public void onAudioHubVolumeDown() {
+        if (explainFollowedStream()) return;
         if (playbackService != null && playbackService.getPlayer() != null && playbackService.getPlayer().isStreaming()) {
             playbackService.adjustVolume(-1);
             return;
@@ -1156,6 +1177,7 @@ public class MainActivity extends AppCompatActivity implements apincer.android.m
     }
 
     public void onAudioHubVolumeUp() {
+        if (explainFollowedStream()) return;
         if (playbackService != null && playbackService.getPlayer() != null && playbackService.getPlayer().isStreaming()) {
             playbackService.adjustVolume(1);
             return;
@@ -1168,6 +1190,7 @@ public class MainActivity extends AppCompatActivity implements apincer.android.m
     }
 
     public void onAudioHubVolumeChanged(float vol) {
+        if (explainFollowedStream()) return;
         apincer.android.mmate.ui.compose.NowPlayingState nps = apincer.android.mmate.ui.compose.MainScaffoldState.get().getNowPlayingState();
 
         if (playbackService != null && playbackService.getPlayer() != null && playbackService.getPlayer().isStreaming()) {
@@ -1746,7 +1769,17 @@ public class MainActivity extends AppCompatActivity implements apincer.android.m
 
     public void handleTrackMenuAction(Track track, int actionId) {
         List<Track> singleTrackList = Collections.singletonList(track);
-        if (actionId == R.id.action_play_now) {
+        if (actionId == R.id.action_select_track) {
+            if (selectionModel != null && track != null && !track.isContainer()) {
+                List<Track> displayed = apincer.android.mmate.ui.compose.ListInterop.getTracks();
+                for (int i = 0; i < displayed.size(); i++) {
+                    if (track.equals(displayed.get(i)) || (track.getId() > 0 && displayed.get(i).getId() == track.getId())) {
+                        selectionModel.select(i);
+                        break;
+                    }
+                }
+            }
+        } else if (actionId == R.id.action_play_now) {
             if (explainFollowedStream()) return;
             viewModel.playCurrentResults(track, playbackService);
         } else if (actionId == R.id.action_play_next) {
@@ -1821,10 +1854,15 @@ public class MainActivity extends AppCompatActivity implements apincer.android.m
     /** Narrows the current library view to one artist or album, as the song page's links do. */
     private void doShowFilteredLibrary(String filterType, String filterText) {
         if (isEmpty(filterText) || currentCriteria == null) return;
+        endSelectionForNavigation();
         if (currentCriteria.isSearchMode()) {
             // Search results ignore filters (TagRepository), so leave search first.
             currentCriteria.resetSearch();
             apincer.android.mmate.ui.compose.MainScaffoldState.updateSearchQuery("");
+        }
+        if (SearchCriteria.TYPE.PLAYLIST.equals(currentCriteria.getType())) {
+            currentCriteria.setType(SearchCriteria.TYPE.LIBRARY);
+            currentCriteria.setKeyword(null);
         }
         currentCriteria.setFilterType(filterType);
         currentCriteria.setFilterText(filterText);
@@ -1995,6 +2033,7 @@ public class MainActivity extends AppCompatActivity implements apincer.android.m
                         .setMessage(getString(R.string.directories_confirm_full_scan))
                         .setPositiveButton("Start", (dialog, which) -> {
                             apincer.music.core.Settings.setDirectories(getApplicationContext(), updatedDirs);
+                            releaseUnusedFolderGrants(updatedDirs);
                             apincer.android.mmate.worker.ScanAudioFileWorker.startScan(getApplicationContext(), true);
                             foldersDialog.dismiss();
                         })
@@ -2002,6 +2041,7 @@ public class MainActivity extends AppCompatActivity implements apincer.android.m
                         .show();
                 } else {
                     apincer.music.core.Settings.setDirectories(getApplicationContext(), updatedDirs);
+                    releaseUnusedFolderGrants(updatedDirs);
                     apincer.android.mmate.worker.ScanAudioFileWorker.startScan(getApplicationContext(), false);
                     foldersDialog.dismiss();
                 }
@@ -2016,6 +2056,12 @@ public class MainActivity extends AppCompatActivity implements apincer.android.m
                 DialogProperties properties = new DialogProperties();
                 properties.selection_mode = DialogConfigs.SINGLE_MODE;
                 properties.selection_type = DialogConfigs.DIR_SELECT;
+                String volumePath = DocumentFileCompat.buildAbsolutePath(getApplicationContext(), sid, "");
+                java.io.File volumeRoot = volumePath != null ? new java.io.File(volumePath) : null;
+                if (volumeRoot != null && volumeRoot.isDirectory()) {
+                    properties.root = volumeRoot;
+                    properties.offset = volumeRoot;
+                }
                 FilePickerDialog dialog = new FilePickerDialog(MainActivity.this, properties);
                 dialog.setDialogSelectionListener(files -> {
                     if (files != null && files.length > 0) {
@@ -2044,6 +2090,39 @@ public class MainActivity extends AppCompatActivity implements apincer.android.m
         }
 
         foldersDialog.show();
+    }
+
+    /** Play build: releases persisted SAF grants no longer covering any monitored folder or Organize's Music root. */
+    private void releaseUnusedFolderGrants(List<String> updatedDirs) {
+        if (apincer.music.core.provider.StorageMode.usesAllFilesAccess(getApplicationContext())) return;
+        String organizeRoot = MusicFolderAccess.organizeRoot(getApplicationContext());
+        List<apincer.music.core.provider.StorageTreeRoots.Root> roots =
+                apincer.music.core.provider.StorageTreeRoots.load(getApplicationContext());
+        boolean changed = false;
+        for (apincer.music.core.provider.StorageTreeRoots.Root root : roots) {
+            boolean needed = MusicFolderAccess.covers(root.absolutePath, organizeRoot);
+            if (!needed) {
+                for (String dir : updatedDirs) {
+                    if (MusicFolderAccess.covers(root.absolutePath, dir) || MusicFolderAccess.covers(dir, root.absolutePath)) {
+                        needed = true;
+                        break;
+                    }
+                }
+            }
+            if (!needed) {
+                try {
+                    getContentResolver().releasePersistableUriPermission(
+                            android.net.Uri.parse(root.treeUri),
+                            Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+                    changed = true;
+                } catch (Exception e) {
+                    Log.w(TAG, "Failed to release unused folder grant " + root.absolutePath, e);
+                }
+            }
+        }
+        if (changed && apincer.music.core.provider.FileSystem.access() instanceof apincer.music.core.provider.AndroidMusicFileAccess androidAccess) {
+            androidAccess.refreshRoots();
+        }
     }
 
     /** Play build: opens the system folder picker at {@code initialPath}; {@code onGranted} gets the granted folder. */
@@ -2101,11 +2180,7 @@ public class MainActivity extends AppCompatActivity implements apincer.android.m
                         .setTitle("Problem")
                         .setMessage(getString(R.string.alert_invalid_media_file, tag==null?" - ":tag.getPath()))
                         .setPositiveButton("GOT IT", (dialogInterface, i) -> {
-                            if(isPlaybackServiceBound && !explainFollowedStream()) {
-                                playbackService.playSong(tag);
-                            }
                             viewModel.deleteMediaTag(tag);
-                           // repos.deleteMediaItem(tag);
                             viewModel.loadMusicItems(currentCriteria);
                             dialogInterface.dismiss();
                         })
@@ -2139,8 +2214,28 @@ public class MainActivity extends AppCompatActivity implements apincer.android.m
                 .show();
     }
 
+    private boolean ensureWriteAccessWithPrompt(List<Track> selections, Runnable retry) {
+        List<String> paths = new ArrayList<>(selections.size());
+        for (Track t : selections) if (t != null && t.getPath() != null) paths.add(t.getPath());
+        String missing = MusicFolderAccess.firstUnwritableFolder(this, paths);
+        if (missing == null) return true;
+        pendingFolderGrantKind = GRANT_ORGANIZE;
+        pendingFolderGrant = picked -> {
+            if (MusicFolderAccess.covers(picked, missing)) {
+                retry.run();
+            } else {
+                android.widget.Toast.makeText(this, getString(R.string.directories_grant_mismatch,
+                        apincer.android.mmate.ui.compose.MusicFoldersDialogKt.readableFolderPath(missing)),
+                        android.widget.Toast.LENGTH_LONG).show();
+            }
+        };
+        MusicFolderAccess.askForFolderAccess(this, missing, folderGrantLauncher);
+        return false;
+    }
+
     private void doDeleteMediaItems(List<Track> selections) {
         if (selections.isEmpty()) return;
+        if (!ensureWriteAccessWithPrompt(selections, () -> doDeleteMediaItems(selections))) return;
 
         final AlertDialog[] alertHolder = new AlertDialog[1];
         final List<Track> failed = new ArrayList<>();
@@ -2155,6 +2250,7 @@ public class MainActivity extends AppCompatActivity implements apincer.android.m
             () -> { if(alertHolder[0] != null) alertHolder[0].dismiss(); },
             () -> { if(alertHolder[0] != null) alertHolder[0].dismiss(); },
             () -> {
+                if (alertHolder[0] != null) alertHolder[0].setCancelable(false);
                 state.setBusy(true);
                 state.setProgress(FileOperationTask.getInitialProgress(selections.size()));
                 operationTask.deleteFiles(getApplicationContext(), selections,
@@ -2173,7 +2269,10 @@ public class MainActivity extends AppCompatActivity implements apincer.android.m
                                 runOnUiThread(() -> {
                                     viewModel.loadMusicItems();
                                     state.setBusy(false);
-                                    if(alertHolder[0] != null) alertHolder[0].dismiss();
+                                    if(alertHolder[0] != null) {
+                                        alertHolder[0].setCancelable(true);
+                                        alertHolder[0].dismiss();
+                                    }
                                     showFileOperationFailures("Some tracks weren’t removed", failed, selections.size());
                                 });
                             }
@@ -2214,6 +2313,7 @@ public class MainActivity extends AppCompatActivity implements apincer.android.m
             MusicFolderAccess.askForOrganizeAccess(this, folderGrantLauncher);
             return;
         }
+        if (!ensureWriteAccessWithPrompt(selections, () -> doMoveMediaItems(selections))) return;
 
         final AlertDialog[] alertHolder = new AlertDialog[1];
         final List<Track> failed = new ArrayList<>();
@@ -2228,6 +2328,7 @@ public class MainActivity extends AppCompatActivity implements apincer.android.m
             () -> { if(alertHolder[0] != null) alertHolder[0].dismiss(); },
             () -> { if(alertHolder[0] != null) alertHolder[0].dismiss(); },
             () -> {
+                if (alertHolder[0] != null) alertHolder[0].setCancelable(false);
                 state.setBusy(true);
                 state.setProgress(FileOperationTask.getInitialProgress(selections.size()));
                 operationTask.moveFiles(getApplicationContext(), selections,
@@ -2246,7 +2347,10 @@ public class MainActivity extends AppCompatActivity implements apincer.android.m
                                 runOnUiThread(() -> {
                                     viewModel.loadMusicItems();
                                     state.setBusy(false);
-                                    if(alertHolder[0] != null) alertHolder[0].dismiss();
+                                    if(alertHolder[0] != null) {
+                                        alertHolder[0].setCancelable(true);
+                                        alertHolder[0].dismiss();
+                                    }
                                     showFileOperationFailures("Some files weren’t moved", failed, selections.size());
                                 });
                             }
@@ -2271,6 +2375,7 @@ public class MainActivity extends AppCompatActivity implements apincer.android.m
 
     private void doMeasureLoudness(List<Track> selections) {
         if (selections.isEmpty()) return;
+        if (!ensureWriteAccessWithPrompt(selections, () -> doMeasureLoudness(selections))) return;
         final AlertDialog[] alertHolder = new AlertDialog[1];
         final List<Track> failed = new ArrayList<>();
         apincer.android.mmate.ui.compose.ActionFilesState state = new apincer.android.mmate.ui.compose.ActionFilesState(selections);
@@ -2284,6 +2389,7 @@ public class MainActivity extends AppCompatActivity implements apincer.android.m
             () -> { if(alertHolder[0] != null) alertHolder[0].dismiss(); },
             () -> { if(alertHolder[0] != null) alertHolder[0].dismiss(); },
             () -> {
+                if (alertHolder[0] != null) alertHolder[0].setCancelable(false);
                 state.setBusy(true);
                 state.setProgress(FileOperationTask.getInitialProgress(selections.size()));
                 operationTask.measureLoudness(getApplicationContext(), selections,
@@ -2301,7 +2407,10 @@ public class MainActivity extends AppCompatActivity implements apincer.android.m
                             public void onComplete() {
                                 runOnUiThread(() -> {
                                     state.setBusy(false);
-                                    if(alertHolder[0] != null) alertHolder[0].dismiss();
+                                    if(alertHolder[0] != null) {
+                                        alertHolder[0].setCancelable(true);
+                                        alertHolder[0].dismiss();
+                                    }
                                     showFileOperationFailures(getString(R.string.measure_loudness_failures), failed, selections.size());
                                 });
                             }
@@ -2326,6 +2435,7 @@ public class MainActivity extends AppCompatActivity implements apincer.android.m
 
     private void doEncodeAudioFiles(List<Track> selections) {
         if (selections.isEmpty()) return;
+        if (!ensureWriteAccessWithPrompt(selections, () -> doEncodeAudioFiles(selections))) return;
         final List<Track> failed = new ArrayList<>();
 
         apincer.android.mmate.ui.compose.FormatFilesState state = new apincer.android.mmate.ui.compose.FormatFilesState(selections);
@@ -2341,6 +2451,7 @@ public class MainActivity extends AppCompatActivity implements apincer.android.m
             () -> alert.dismiss(),
             () -> alert.dismiss(),
             () -> {
+                alert.setCancelable(false);
                 busy = true;
                 state.isBusy().setValue(true);
                 state.getProgress().setValue(FileOperationTask.getInitialProgress(selections.size()));
@@ -2387,6 +2498,7 @@ public class MainActivity extends AppCompatActivity implements apincer.android.m
                             runOnUiThread(() -> {
                                 viewModel.loadMusicItems();
                                 busy = false;
+                                alert.setCancelable(true);
                                 alert.dismiss();
                                 showFileOperationFailures("Some files weren’t converted", failed, selections.size());
                             });

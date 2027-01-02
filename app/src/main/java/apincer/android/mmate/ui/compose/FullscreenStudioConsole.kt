@@ -186,12 +186,18 @@ fun FullscreenStudioConsole(
         onDispose { }
     }
 
-    // Intercept Android System Back to exit fullscreen
+    // Intercept Android System Back: close inline queue overlay first, then exit fullscreen
+    var showQueueOverlay by remember { mutableStateOf(false) }
     BackHandler {
-        onDismissRequest()
+        if (showQueueOverlay) showQueueOverlay = false else onDismissRequest()
     }
 
     val track = state.track.value
+    val hasTrack = track != null
+    val drivable = state.transportEnabled.value
+    val playControlsEnabled = UiLayoutPolicy.playControlsEnabled(hasTrack, queueState.tracks.isNotEmpty(), drivable)
+    val seekControlsEnabled = UiLayoutPolicy.transportControlsEnabled(hasTrack, drivable)
+    val modeControlsEnabled = drivable && (hasTrack || queueState.tracks.isNotEmpty())
     val duration = state.durationMs.value
     val progress = state.progressMs.value
     val isPlaying = state.playbackState.value.currentState == PlaybackState.State.PLAYING
@@ -271,7 +277,7 @@ fun FullscreenStudioConsole(
     // Scrubber drag & queue overlay state
     var isDragging by remember { mutableStateOf(false) }
     var dragPosition by remember { mutableFloatStateOf(0f) }
-    var showQueueOverlay by remember { mutableStateOf(false) }
+    // Toggle for inline Queue drawer overlay in Studio Console
 
     Surface(
         color = Color(0xFF070605),
@@ -718,11 +724,13 @@ fun FullscreenStudioConsole(
                             progressFraction = progressFraction,
                             isDragging = isDragging,
                             dragPosition = dragPosition,
-                            onDragStart = { isDragging = true },
-                            onDragChange = { pos -> dragPosition = pos },
+                            onDragStart = { if (seekControlsEnabled) isDragging = true },
+                            onDragChange = { pos -> if (seekControlsEnabled) dragPosition = pos },
                             onDragEnd = {
-                                isDragging = false
-                                onSeek(dragPosition)
+                                if (seekControlsEnabled) {
+                                    isDragging = false
+                                    onSeek(dragPosition)
+                                }
                             },
                             colorGold = colorGold,
                             modifier = Modifier.fillMaxWidth()
@@ -758,7 +766,7 @@ fun FullscreenStudioConsole(
                         horizontalArrangement = Arrangement.SpaceEvenly
                     ) {
                         // Shuffle
-                        IconButton(onClick = onShuffleToggle, modifier = Modifier.size(48.dp)) {
+                        IconButton(onClick = onShuffleToggle, enabled = modeControlsEnabled, modifier = Modifier.size(48.dp)) {
                             Icon(
                                 painter = painterResource(id = R.drawable.ic_baseline_shuffle_24),
                                 contentDescription = context.getString(
@@ -771,11 +779,11 @@ fun FullscreenStudioConsole(
                         }
 
                         // Previous
-                        IconButton(onClick = onPrevious, modifier = Modifier.size(48.dp)) {
+                        IconButton(onClick = onPrevious, enabled = playControlsEnabled, modifier = Modifier.size(48.dp)) {
                             Icon(
                                 painter = painterResource(id = R.drawable.ic_baseline_skip_previous_24),
                                 contentDescription = "Previous",
-                                tint = Color.White,
+                                tint = if (playControlsEnabled) Color.White else Color.White.copy(alpha = 0.35f),
                                 modifier = Modifier.size(25.dp)
                             )
                         }
@@ -815,6 +823,7 @@ fun FullscreenStudioConsole(
                                 )
                                 .border(BorderStroke(1.5.dp, Color(0xFFFFF176)), CircleShape)
                                 .clickable(
+                                    enabled = playControlsEnabled,
                                     interactionSource = playInteractionSource,
                                     indication = null,
                                     onClick = onPlayPause
@@ -832,17 +841,17 @@ fun FullscreenStudioConsole(
                         }
 
                         // Next
-                        IconButton(onClick = onNext, modifier = Modifier.size(48.dp)) {
+                        IconButton(onClick = onNext, enabled = playControlsEnabled, modifier = Modifier.size(48.dp)) {
                             Icon(
                                 painter = painterResource(id = R.drawable.ic_baseline_skip_next_24),
                                 contentDescription = "Next",
-                                tint = Color.White,
+                                tint = if (playControlsEnabled) Color.White else Color.White.copy(alpha = 0.35f),
                                 modifier = Modifier.size(25.dp)
                             )
                         }
 
                         // Repeat
-                        IconButton(onClick = onRepeatToggle, modifier = Modifier.size(48.dp)) {
+                        IconButton(onClick = onRepeatToggle, enabled = modeControlsEnabled, modifier = Modifier.size(48.dp)) {
                             val repeatMode = state.repeatMode.value
                             Icon(
                                 painter = painterResource(
@@ -980,16 +989,31 @@ fun FullscreenStudioConsole(
                                         letterSpacing = 0.5.sp
                                     )
                                 }
-                                IconButton(
-                                    onClick = { showQueueOverlay = false },
-                                    modifier = Modifier.size(24.dp)
-                                ) {
-                                    Icon(
-                                        painter = painterResource(id = R.drawable.round_close_24),
-                                        contentDescription = "Close Queue",
-                                        tint = Color.White.copy(alpha = 0.7f),
-                                        modifier = Modifier.size(16.dp)
-                                    )
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    if (queueState.manager != null && queueState.manager?.source != apincer.music.core.repository.QueueManager.Source.MANUAL) {
+                                        androidx.compose.material3.TextButton(
+                                            onClick = { queueState.manager?.setSource(apincer.music.core.repository.QueueManager.Source.MANUAL) },
+                                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
+                                        ) {
+                                            Text(
+                                                text = "Manual",
+                                                color = colorGoldAccent,
+                                                fontSize = 10.sp,
+                                                fontFamily = FontFamily.Monospace
+                                            )
+                                        }
+                                    }
+                                    IconButton(
+                                        onClick = { showQueueOverlay = false },
+                                        modifier = Modifier.size(24.dp)
+                                    ) {
+                                        Icon(
+                                            painter = painterResource(id = R.drawable.round_close_24),
+                                            contentDescription = "Close Queue",
+                                            tint = Color.White.copy(alpha = 0.7f),
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
                                 }
                             }
 
@@ -1008,16 +1032,31 @@ fun FullscreenStudioConsole(
                                     )
                                 }
                             } else {
+                                val studioQueueListState = androidx.compose.foundation.lazy.rememberLazyListState()
+                                val playingQueueIdx = remember(queueState.tracks, queueState.currentPlayingKey) {
+                                    queueState.tracks.indexOfFirst { !queueState.currentPlayingKey.isNullOrEmpty() && it.uniqueKey == queueState.currentPlayingKey }
+                                }
+                                LaunchedEffect(showQueueOverlay, playingQueueIdx) {
+                                    if (showQueueOverlay && playingQueueIdx >= 0) {
+                                        studioQueueListState.scrollToItem(playingQueueIdx)
+                                    }
+                                }
                                 LazyColumn(
+                                    state = studioQueueListState,
                                     modifier = Modifier.fillMaxSize(),
                                     verticalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
                                     itemsIndexed(queueState.tracks) { index, queueTrack ->
+                                        val isCurrent = !queueState.currentPlayingKey.isNullOrEmpty() && queueTrack.uniqueKey == queueState.currentPlayingKey
                                         Row(
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .clip(RoundedCornerShape(8.dp))
-                                                .background(Color(0x18FFFFFF))
+                                                .background(if (isCurrent) colorGold.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.09f))
+                                                .then(
+                                                    if (isCurrent) Modifier.border(0.75.dp, colorGold.copy(alpha = 0.6f), RoundedCornerShape(8.dp))
+                                                    else Modifier
+                                                )
                                                 .clickable {
                                                     onQueueTrackClicked(queueTrack)
                                                     showQueueOverlay = false
@@ -1026,8 +1065,8 @@ fun FullscreenStudioConsole(
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
                                             Text(
-                                                text = "${index + 1}",
-                                                color = colorGold.copy(alpha = 0.7f),
+                                                text = if (isCurrent) "▶" else "${index + 1}",
+                                                color = if (isCurrent) colorGold else colorGold.copy(alpha = 0.7f),
                                                 fontSize = 10.sp,
                                                 fontFamily = FontFamily.Monospace,
                                                 modifier = Modifier.width(20.dp)
@@ -1035,9 +1074,9 @@ fun FullscreenStudioConsole(
                                             Column(modifier = Modifier.weight(1f)) {
                                                 Text(
                                                     text = queueTrack.title,
-                                                    color = Color.White,
+                                                    color = if (isCurrent) colorGoldAccent else Color.White,
                                                     fontSize = 11.sp,
-                                                    fontWeight = FontWeight.Medium,
+                                                    fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Medium,
                                                     maxLines = 1,
                                                     overflow = TextOverflow.Ellipsis
                                                 )

@@ -47,7 +47,10 @@ data class HeadphoneEndpoint(val key: String, val name: String, val usb: Boolean
             if (type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER || type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER_SAFE) {
                 return HeadphoneEndpoint("speaker:built-in", name.ifBlank { "Phone speaker" }, usb = false, speaker = true)
             }
-            if (type == AudioDeviceInfo.TYPE_REMOTE_SUBMIX || type == AudioDeviceInfo.TYPE_BUS ||
+            if (type == AudioDeviceInfo.TYPE_REMOTE_SUBMIX) {
+                return HeadphoneEndpoint("speaker:android-auto", name.ifBlank { "Android Auto" }, usb = false, speaker = true)
+            }
+            if (type == AudioDeviceInfo.TYPE_BUS ||
                 type == AudioDeviceInfo.TYPE_LINE_ANALOG || type == AudioDeviceInfo.TYPE_LINE_DIGITAL) {
                 // Anonymous remote routes cannot safely distinguish two external speakers.
                 if (address.isNullOrBlank()) return null
@@ -68,7 +71,13 @@ data class HeadphoneStatus(
 
 /** Route changes and settings publish one decision; audio blocks never read preferences or files. */
 object HeadphoneDsp {
-    data class Selection(val handlesRoute: Boolean, val settings: CarDspSettings?, val speakerEligible: Boolean = false)
+    data class Selection(
+        val handlesRoute: Boolean,
+        val settings: CarDspSettings?,
+        val speakerEligible: Boolean = false,
+        val driveEligible: Boolean = !handlesRoute && speakerEligible,
+        val usbBypassed: Boolean = false
+    )
 
     @Volatile
     private var selection = Selection(false, null)
@@ -150,19 +159,27 @@ object HeadphoneDsp {
         val binding = endpoint?.let { device -> preview?.takeIf { it.first == device.key }?.second ?: library.bindings[device.key] }
         val profile = library.profiles.firstOrNull { it.id == binding?.profileId }
         val handles = endpoint != null && (endpoint.usb || endpoint.wired || binding != null)
+        val usbConsent = endpoint?.usb == true && binding?.usbEqAllowed == true
+        val usbBypassed = (endpoint?.usb == true && !usbConsent) ||
+            (endpoint == null && devices.any { UsbOutputFormat.isUsbType(it.first) })
         val active = handles && binding?.enabled == true && (binding.profileId == null || profile != null) && (!endpoint.usb || binding.usbEqAllowed)
+        val isSpeaker = endpoint?.speaker == true || profile?.output == CalibrationOutput.SPEAKER
         val comparing = active && comparisonEndpoint == endpoint?.key && binding?.soundMode == SoundMode.CUSTOM
-        val selected = if (active) settingsFor(profile, binding!!, comparing) else null
+        val selected = if (active) settingsFor(profile, binding!!, comparing, speaker = isSpeaker) else null
         val match = modeComparison?.takeIf { it.first == endpoint?.key }
         val settings = if (selected != null && match != null)
             apincer.android.mmate.audio.dsp.ModeLevelMatch.select(selected,
-                settingsFor(profile, binding!!.copy(soundMode = SoundMode.REFERENCE)), match.second) else selected
-        selection = Selection(handles, settings, devices.isNotEmpty() && devices.none { UsbOutputFormat.isUsbType(it.first) })
-        status.value = HeadphoneStatus(endpoint, binding ?: HeadphoneBinding(), profile, active, comparing)
+                settingsFor(profile, binding!!.copy(soundMode = SoundMode.REFERENCE), speaker = isSpeaker), match.second) else selected
+        // Mixed multi-device routes (endpoint == null) stay ineligible so DSP never runs while UI shows Unavailable.
+        val speakerEligible = endpoint != null && !endpoint.usb && devices.none { UsbOutputFormat.isUsbType(it.first) }
+        val driveEligible = speakerEligible && !endpoint.wired
+        selection = Selection(handles, settings, speakerEligible, driveEligible, usbBypassed)
+        status.value = HeadphoneStatus(endpoint, binding ?: HeadphoneBinding.defaultForNew(), profile, active, comparing)
     }
 
     /** Shared by the playback decision and the curve preview. */
-    fun settingsFor(profile: HeadphoneProfile?, binding: HeadphoneBinding, comparingCustom: Boolean = false): CarDspSettings {
+    fun settingsFor(profile: HeadphoneProfile?, binding: HeadphoneBinding, comparingCustom: Boolean = false,
+                    speaker: Boolean = profile?.output == CalibrationOutput.SPEAKER): CarDspSettings {
         val mode = binding.soundMode
         val personal = if (mode == SoundMode.CUSTOM) {
             if (comparingCustom) emptyList() else HeadphoneTone(bassDb = binding.bassDb, trebleDb = binding.trebleDb).bands()
@@ -170,6 +187,6 @@ object HeadphoneDsp {
         val correction = profile?.manual?.settings() ?: profile?.stereo?.settings(profile.bands)
             ?: CarDspSettings(profile?.bands.orEmpty(), requestedPreampDb = profile?.preampDb ?: 0.0)
         return correction.with(personal + QuietListening.bands(binding.quietListening), compress = binding.nightListening,
-            crossfeed = binding.crossfeed)
+            crossfeed = if (speaker) false else binding.crossfeed)
     }
 }

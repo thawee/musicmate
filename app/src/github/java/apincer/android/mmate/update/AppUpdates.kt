@@ -4,6 +4,8 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.text.format.Formatter
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -94,17 +96,23 @@ private fun UpdateCard() {
             GoldButton(stringResource(R.string.update_download, Formatter.formatShortFileSize(context, s.release.size))) { Updates.download(context, s.release) }
             WhatsNew(s.release)
         }
-        is UpdateState.Downloading -> LinearProgressIndicator(progress = { s.percent / 100f }, Modifier.fillMaxWidth(), color = MusicMateDesignTokens.Brand.Gold)
+        is UpdateState.Downloading -> Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            LinearProgressIndicator(progress = { s.percent / 100f }, Modifier.fillMaxWidth(), color = MusicMateDesignTokens.Brand.Gold)
+            TextButton(onClick = { Updates.cancelDownload(context) }) { Text(stringResource(android.R.string.cancel)) }
+        }
         is UpdateState.Ready -> {
             GoldButton(stringResource(R.string.update_install)) { Updates.install(context, s.release) }
             WhatsNew(s.release)
         }
         // Android's screen can be left without an answer, so asking again stays possible
         is UpdateState.Installing -> TextButton(onClick = { Updates.install(context, s.release) }) { Text(stringResource(R.string.update_ask_again)) }
-        // Trying again cannot change who signed this copy
-        is UpdateState.Failed -> if (s.message != R.string.update_error_other_signer) TextButton(onClick = {
-            if (s.release == null) Updates.check(context) else Updates.download(context, s.release)
-        }) { Text(stringResource(R.string.update_try_again)) }
+        // Trying again cannot change who signed this copy, so always offer Check for updates as well
+        is UpdateState.Failed -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (s.release != null && s.message != R.string.update_error_other_signer) {
+                TextButton(onClick = { Updates.download(context, s.release) }) { Text(stringResource(R.string.update_try_again)) }
+            }
+            TextButton(onClick = { Updates.check(context) }) { Text(stringResource(R.string.update_check)) }
+        }
     }
 
     Row(

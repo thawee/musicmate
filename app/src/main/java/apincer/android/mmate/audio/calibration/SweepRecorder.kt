@@ -121,6 +121,7 @@ class SweepRecorder(context: Context) : SweepCapture {
     @RequiresPermission(Manifest.permission.RECORD_AUDIO)
     override fun monitor(): Flow<MicReadiness> {
         val selected = requestedMicId
+        apincer.android.mmate.service.MusicMateServiceImpl.pauseIfPlaying()
         return flow {
             val (record, id) = checkNotNull(openInput(selected)) { "Microphone unavailable" }
             var effects = emptyList<AudioEffect>()
@@ -180,10 +181,11 @@ class SweepRecorder(context: Context) : SweepCapture {
         }
         // Streamed from its own thread: a 1 MB static buffer is more than some phones accept
         val player = SweepPlayback(track, pcm)
-        val focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE).setAudioAttributes(MEDIA).build()
+        val focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN).setAudioAttributes(MEDIA).build()
         var effects = emptyList<AudioEffect>()
         try {
             effects = disableMicEffects(record.audioSessionId)
+            apincer.android.mmate.service.MusicMateServiceImpl.pauseIfPlaying()
             if (audioManager.requestAudioFocus(focus) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
                 return Capture(DoubleArray(0), "Another app is holding the audio, such as a call. End it and measure again.")
             }

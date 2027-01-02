@@ -106,8 +106,15 @@ object CarHandshake {
     class Car(val address: String, val name: String?)
 
     /** Told when a new handshake is saved, so a running app can pick the car at once. */
-    @Volatile
-    var onRecorded: (() -> Unit)? = null
+    private val listeners = java.util.concurrent.CopyOnWriteArrayList<() -> Unit>()
+
+    fun addOnRecorded(listener: () -> Unit) {
+        listeners.addIfAbsent(listener)
+    }
+
+    fun removeOnRecorded(listener: () -> Unit) {
+        listeners.remove(listener)
+    }
 
     fun last(context: Context): Car? {
         val prefs = context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
@@ -133,7 +140,7 @@ object CarHandshake {
     internal fun record(context: Context, address: String, name: String?) {
         context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit()
             .putString(ADDRESS, address).putString(NAME, name).putLong(MILLIS, System.currentTimeMillis()).apply()
-        onRecorded?.invoke()
+        listeners.forEach { it() }
     }
 }
 

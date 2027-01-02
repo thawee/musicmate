@@ -27,27 +27,39 @@ public class PathMusicFileAccess implements MusicFileAccess {
 
     @Override
     public void edit(File target, FileEditor editor) throws Exception {
-        editor.edit(target);
+        java.util.concurrent.locks.ReentrantLock lock = FileSystem.lockFor(target);
+        lock.lock();
+        try {
+            editor.edit(target);
+        } finally {
+            lock.unlock();
+        }
     }
 
     @Override
     public void writeAtomically(File target, ContentWriter writer) throws IOException {
-        File dir = target.getAbsoluteFile().getParentFile();
-        if (dir == null || !dir.isDirectory()) {
-            // A vanished album folder must not be recreated just to hold one file
-            throw new IOException("Folder does not exist: " + dir);
-        }
-        // Write beside the destination so the final rename is atomic on its filesystem.
-        File replacement = File.createTempFile(".mm-", ".tmp", dir);
+        java.util.concurrent.locks.ReentrantLock lock = FileSystem.lockFor(target);
+        lock.lock();
         try {
-            try (FileOutputStream out = new FileOutputStream(replacement)) {
-                writer.write(out);
-                out.getFD().sync();
+            File dir = target.getAbsoluteFile().getParentFile();
+            if (dir == null || !dir.isDirectory()) {
+                // A vanished album folder must not be recreated just to hold one file
+                throw new IOException("Folder does not exist: " + dir);
             }
-            Files.move(replacement.toPath(), target.toPath(),
-                    StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            // Write beside the destination so the final rename is atomic on its filesystem.
+            File replacement = File.createTempFile(".mm-", ".tmp", dir);
+            try {
+                try (FileOutputStream out = new FileOutputStream(replacement)) {
+                    writer.write(out);
+                    out.getFD().sync();
+                }
+                Files.move(replacement.toPath(), target.toPath(),
+                        StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            } finally {
+                replacement.delete();
+            }
         } finally {
-            replacement.delete();
+            lock.unlock();
         }
     }
 

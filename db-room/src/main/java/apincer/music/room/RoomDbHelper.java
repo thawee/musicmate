@@ -87,7 +87,7 @@ public class RoomDbHelper implements DbHelper {
             String sql;
             if (artistAware) {
                 sql = "SELECT COUNT(*) as cnt, SUM(fileSize) as totalSize, SUM(audioDuration) as totalDuration FROM musictag "
-                    + "WHERE normalizedTitle IN (SELECT normalizedTitle FROM musictag "
+                    + "WHERE (normalizedTitle, normalizedArtist) IN (SELECT normalizedTitle, normalizedArtist FROM musictag "
                     + "GROUP BY normalizedTitle, normalizedArtist HAVING COUNT(*) > 1)";
             } else {
                 sql = "SELECT COUNT(*) as cnt, SUM(fileSize) as totalSize, SUM(audioDuration) as totalDuration FROM musictag "
@@ -174,6 +174,12 @@ public class RoomDbHelper implements DbHelper {
         Track existing = findByUniqueKey(tag.getUniqueKey());
         if (existing == null) return true;
         return existing.getFileLastModified() < lastModified;
+    }
+
+    @Override
+    public void updateFileLastModified(String path, long lastModified) {
+        if (path == null) return;
+        trackDao.updateFileLastModified(path, lastModified);
     }
 
     @Override
@@ -408,19 +414,33 @@ public class RoomDbHelper implements DbHelper {
         return trackDao.findByAlbumArtFilename(albumUniqueKey);
     }
 
+    private static boolean isInsideAnyFolder(String path, List<String> roots) {
+        if (path == null) return false;
+        for (String root : roots) {
+            if (root == null || root.isEmpty()) continue;
+            String normalizedRoot = root.endsWith("/") ? root.substring(0, root.length() - 1) : root;
+            if (path.equals(normalizedRoot) || path.startsWith(normalizedRoot + "/")) return true;
+        }
+        return false;
+    }
+
     @Override
     public synchronized void cleanInvalidTag() throws Exception {
         final int PAGE_SIZE = 500;
         int offset = 0;
         boolean queueDirty = false;
+        List<String> monitoredDirs = context != null ? apincer.music.core.repository.TagRepository.getDirectories(context) : Collections.emptyList();
+        boolean checkDirs = context != null && monitoredDirs != null && !monitoredDirs.isEmpty();
         List<TrackEntity> page;
 
         while (!(page = trackDao.getTracksPaged(PAGE_SIZE, offset)).isEmpty()) {
             List<TrackEntity> toDelete = new ArrayList<>();
             for (TrackEntity track : page) {
                 String path = track.getPath();
-                if (apincer.music.core.provider.FileSystem.isConfirmedMissingFile(path)) {
-                    Log.d("RoomDbHelper", "cleanInvalidTag: removing missing file from DB: " + path);
+                boolean missing = apincer.music.core.provider.FileSystem.isConfirmedMissingFile(path);
+                boolean removedFolder = checkDirs && !isInsideAnyFolder(path, monitoredDirs);
+                if (missing || removedFolder) {
+                    Log.d("RoomDbHelper", "cleanInvalidTag: removing track (missing=" + missing + ", removedFolder=" + removedFolder + "): " + path);
                     toDelete.add(track);
                     if (cachedQueueIds.remove(track.getId())) {
                         queueDirty = true;

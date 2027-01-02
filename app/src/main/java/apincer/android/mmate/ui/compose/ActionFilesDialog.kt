@@ -90,11 +90,11 @@ fun ActionFilesDialog(
                         modifier = Modifier.padding(start = 8.dp)
                     )
                 }
-                IconButton(onClick = onClose) {
+                IconButton(onClick = onClose, enabled = !isBusy) {
                     Icon(
                         painter = painterResource(id = R.drawable.round_close_24),
                         contentDescription = "Close",
-                        tint = Color(0xFFBDBDBD)
+                        tint = if (isBusy) MusicMateDesignTokens.Text.Muted.copy(alpha = 0.4f) else MusicMateDesignTokens.Text.Secondary
                     )
                 }
             }
@@ -169,7 +169,14 @@ fun ActionFilesDialog(
                                     )
                                     Text(
                                         text = status,
-                                        color = if (status.contains("Deleted") || status.contains("Moved")) Color(0xFF80CBC4) else Color(0xFF9E9E9E),
+                                        color = when {
+                                            status.contains("Deleted") || status.contains("Moved") ||
+                                                status.equals("Done", ignoreCase = true) ||
+                                                status.equals("Success", ignoreCase = true) -> MusicMateDesignTokens.Brand.AcousticTeal
+                                            status.contains("Failed", ignoreCase = true) ||
+                                                status.contains("Error", ignoreCase = true) -> MusicMateDesignTokens.Status.Destructive
+                                            else -> MusicMateDesignTokens.Text.Muted
+                                        },
                                         fontSize = 11.sp
                                     )
                                 }

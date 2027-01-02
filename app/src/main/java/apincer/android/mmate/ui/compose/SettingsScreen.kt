@@ -61,6 +61,7 @@ fun SettingsScreen(
     onPlayWhenCarConnectsChange: (Boolean) -> Unit = {},
     louderAtSpeed: Boolean = false,
     onLouderAtSpeedChange: (Boolean) -> Unit = {},
+    onCalibrateCarClick: (() -> Unit)? = null,
     appUpdate: (@Composable ColumnScope.() -> Unit)? = null,
     onBackClick: () -> Unit
 ) {
@@ -302,6 +303,28 @@ fun SettingsScreen(
                     checked = louderAtSpeed,
                     onCheckedChange = onLouderAtSpeedChange
                 )
+                if (onCalibrateCarClick != null) {
+                    HorizontalDivider(color = MusicMateDesignTokens.Surfaces.BorderSubtle, modifier = Modifier.padding(vertical = 8.dp))
+                    TextButton(
+                        onClick = onCalibrateCarClick,
+                        contentPadding = PaddingValues(horizontal = 0.dp, vertical = 4.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            Text(
+                                text = "Calibrate car or speaker",
+                                color = MusicMateDesignTokens.Text.Primary,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Medium
+                            )
+                            Text(
+                                text = "Measure with the phone microphone in MateTune",
+                                color = MusicMateDesignTokens.Text.Muted,
+                                fontSize = 12.sp
+                            )
+                        }
+                    }
+                }
             }
 
             // ── Section 3: Library & User Interface ───────────────────────────

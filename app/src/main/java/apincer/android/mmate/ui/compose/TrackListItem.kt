@@ -248,7 +248,8 @@ fun TrackListItem(
                 var showMenu by remember { mutableStateOf(false) }
                 Box {
                     IconButton(
-                        onClick = { showMenu = true },
+                        onClick = { if (!selectionActive) showMenu = true },
+                        enabled = !selectionActive,
                         modifier = Modifier.size(48.dp)
                     ) {
                         Icon(
@@ -257,18 +258,28 @@ fun TrackListItem(
                                 R.string.cd_more_options_for_track,
                                 trackTitle
                             ),
-                            tint = Color(0xFF888888),
+                            tint = if (selectionActive) MusicMateDesignTokens.Text.Muted.copy(alpha = 0.4f) else Color(0xFF888888),
                             modifier = Modifier.size(20.dp)
                         )
                     }
 
                     DropdownMenu(
-                        expanded = showMenu,
+                        expanded = showMenu && !selectionActive,
                         onDismissRequest = { showMenu = false },
                         modifier = Modifier
                             .background(Color(0xFF242424))
                             .border(1.dp, MusicMateDesignTokens.Surfaces.BorderSubtle, RoundedCornerShape(8.dp))
                     ) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.action_select_track), color = Color.White, fontSize = 15.sp) },
+                            leadingIcon = {
+                                Icon(painterResource(R.drawable.ic_check_24), contentDescription = null, tint = Color.White)
+                            },
+                            onClick = {
+                                showMenu = false
+                                onMenuAction(R.id.action_select_track)
+                            }
+                        )
                         if (showPlaybackActions) {
                             DropdownMenuItem(
                                 text = { Text("Play Now", color = Color.White, fontSize = 15.sp) },

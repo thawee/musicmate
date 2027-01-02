@@ -289,9 +289,11 @@ class CalibrationWizard internal constructor(
                     val headphone = HeadphoneProfile(profile.id, profile.name,
                         "Microphone; fixture: $fixtureName; target: ${requireNotNull(rigTarget).source}; mic: ${recorder.micSource}",
                         0.0, fit.bands, output = CalibrationOutput.HEADPHONE, method = CalibrationMethod.MICROPHONE)
-                    withContext(Dispatchers.IO) { HeadphonePreferences.import(app, headphone) }
-                    HeadphonePreferences.select(app, captured, headphone.id)
-                    if (!captured.usb) HeadphonePreferences.setEnabled(app, captured, true)
+                    withContext(Dispatchers.IO) {
+                        HeadphonePreferences.import(app, headphone)
+                        HeadphonePreferences.select(app, captured, headphone.id)
+                        if (!captured.usb) HeadphonePreferences.setEnabled(app, captured, true)
+                    }
                 } else {
                     val captured = endpoint
                     if (captured != null) require(HeadphoneEndpoint.current(app)?.key == captured.key) { "Output changed; restart calibration." }
@@ -300,11 +302,15 @@ class CalibrationWizard internal constructor(
                     if (captured != null) {
                         val converted = CorrectionProfiles.fromSpeaker(profile)
                         val legacy = CarDspPreferences.state.value
-                        withContext(Dispatchers.IO) { HeadphonePreferences.import(app, converted) }
-                        HeadphonePreferences.select(app, captured, converted.id)
-                        HeadphonePreferences.adjust(app, captured, legacy.bassDb, legacy.trebleDb)
-                        HeadphonePreferences.setSoundMode(app, captured, legacy.mode)
-                        if (!captured.usb) HeadphonePreferences.setEnabled(app, captured, true)
+                        withContext(Dispatchers.IO) {
+                            HeadphonePreferences.import(app, converted)
+                            HeadphonePreferences.select(app, captured, converted.id)
+                            HeadphonePreferences.adjust(app, captured, legacy.bassDb, legacy.trebleDb)
+                            HeadphonePreferences.setSoundMode(app, captured, legacy.mode)
+                            HeadphonePreferences.setNightListening(app, captured, legacy.nightListening)
+                            HeadphonePreferences.setQuietListening(app, captured, legacy.quietListening)
+                            if (!captured.usb) HeadphonePreferences.setEnabled(app, captured, true)
+                        }
                     }
                 }
             }

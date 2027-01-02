@@ -347,6 +347,10 @@ public class BaseServer {
     }
 
     public ContentHolder resolveRequest(String requestUri, String remoteAddr, String userAgent) {
+        return resolveRequest(requestUri, remoteAddr, userAgent, false);
+    }
+
+    public ContentHolder resolveRequest(String requestUri, String remoteAddr, String userAgent, boolean isHead) {
 
         if (requestUri == null) return null;
 
@@ -387,7 +391,9 @@ public class BaseServer {
                 Track tag = getSong(requestUri);
                 if (tag == null) return null;
 
-                notifyPlayback(remoteAddr, userAgent, tag);
+                if (!isHead) {
+                    notifyPlayback(remoteAddr, userAgent, tag);
+                }
                 return new ContentHolder(
                         MimeTypeUtils.getMimeTypeFromPath(tag.getPath()),
                         tag,
@@ -642,9 +648,7 @@ public class BaseServer {
                 if (currentPlaybackState.currentState == PlaybackState.State.PLAYING) {
                     playbackService.pausePlayer();
                 } else if (currentPlaybackState.currentState == PlaybackState.State.PAUSED) {
-                    if (currentPlaybackState.currentTrack != null) {
-                        playbackService.playSong(currentPlaybackState.currentTrack);
-                    }
+                    playbackService.resumePlayer();
                 } else if (currentPlaybackState.currentTrack != null) {
                     playbackService.playSong(currentPlaybackState.currentTrack);
                 }
@@ -876,6 +880,10 @@ public class BaseServer {
          */
         private void handlePlayFormContext(String id, String path) {
             if (playbackService == null) return;
+            if (playbackService.getFollowedStream() != null) {
+                Log.i(TAG, "handlePlayFormContext: Ignoring while external controller is in charge.");
+                return;
+            }
 
             try {
                 long trackId = Long.parseLong(id);
@@ -884,8 +892,6 @@ public class BaseServer {
                     Log.w(TAG, "handlePlayFormContext: Track to play not found for ID " + id);
                     return;
                 }
-
-                playbackService.setShuffleMode(false); // Reset shuffle mode for context playback
 
                 List<Track> songsInContext = new ArrayList<>();
                 // Determine the list of songs based on the path

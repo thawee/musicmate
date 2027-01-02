@@ -58,8 +58,12 @@ class SettingsActivity : ComponentActivity() {
 
     /** Google Play requires this notice before the location request; it says what is read, when and why. */
     private fun requestLouderAtSpeed() {
-        if (granted(Manifest.permission.ACCESS_FINE_LOCATION) && granted(Manifest.permission.ACCESS_BACKGROUND_LOCATION)) {
+        val hasLocation = granted(Manifest.permission.ACCESS_FINE_LOCATION) && granted(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+        if (hasLocation) {
             setLouderAtSpeed(true)
+            if (!granted(Manifest.permission.BLUETOOTH_CONNECT)) {
+                bluetoothPermission.launch(Manifest.permission.BLUETOOTH_CONNECT)
+            }
             return
         }
         android.app.AlertDialog.Builder(this)
@@ -71,6 +75,9 @@ class SettingsActivity : ComponentActivity() {
                 setLouderAtSpeed(true)
                 if (granted(Manifest.permission.ACCESS_FINE_LOCATION)) backgroundLocationPermission.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
                 else locationPermission.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+                if (!granted(Manifest.permission.BLUETOOTH_CONNECT)) {
+                    bluetoothPermission.launch(Manifest.permission.BLUETOOTH_CONNECT)
+                }
             }
             .setNegativeButton("No thanks", null)
             .show()
@@ -216,6 +223,7 @@ class SettingsActivity : ComponentActivity() {
                     },
                     louderAtSpeed = speedLoudness,
                     onLouderAtSpeedChange = { enabled -> if (enabled) requestLouderAtSpeed() else setLouderAtSpeed(false) },
+                    onCalibrateCarClick = { startActivity(android.content.Intent(this@SettingsActivity, CarCalibrationActivity::class.java)) },
                     appUpdate = AppUpdates.settingsCard,
                     onBackClick = { finish() }
                 )

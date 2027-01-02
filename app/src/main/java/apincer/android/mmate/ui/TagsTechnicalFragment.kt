@@ -41,12 +41,14 @@ class TagsTechnicalFragment : Fragment() {
                 MusicMateTheme {
                     val editItems by tagsActivity.viewModel.editItemsFlow.collectAsState()
                     val displayTag by tagsActivity.viewModel.displayTagFlow.collectAsState()
+                    val refreshVersion by tagsActivity.viewModel.technicalRefreshVersion.collectAsState()
                     val track = displayTag ?: editItems.firstOrNull()
 
                     if (track != null) {
                         TagsTechnicalPage(
                             track = track,
-                            fileRepos = fileRepos
+                            fileRepos = fileRepos,
+                            refreshVersion = refreshVersion
                         )
                     }
                 }
@@ -55,18 +57,29 @@ class TagsTechnicalFragment : Fragment() {
     }
 
     fun doResetTagFromFile() {
-        tagsActivity.startProgressBar()
-        CompletableFuture.runAsync {
-            tagsActivity.editItems.forEach { tag ->
-                fileRepos.scanMusicFile(File(tag.path), true)
+        val runReload = {
+            tagsActivity.startProgressBar()
+            CompletableFuture.runAsync {
+                tagsActivity.editItems.forEach { tag ->
+                    fileRepos.scanMusicFile(File(tag.path), true)
+                }
+            }.whenComplete { _, _ ->
+                tagsActivity.runOnUiThread {
+                    tagsActivity.viewModel.reloadPersistedTags()
+                    tagsActivity.setDirty(false)
+                    tagsActivity.stopProgressBar()
+                }
             }
-        }.thenAccept {
-            tagsActivity.viewModel.reloadPersistedTags()
-            tagsActivity.stopProgressBar()
-        }.exceptionally {
-            tagsActivity.viewModel.reloadPersistedTags()
-            tagsActivity.stopProgressBar()
-            null
+        }
+        if (tagsActivity.viewModel.draftsDirty || tagsActivity.viewModel.editorState.isAnyModified()) {
+            com.google.android.material.dialog.MaterialAlertDialogBuilder(tagsActivity, apincer.android.mmate.R.style.AlertDialogTheme)
+                .setTitle("Discard unsaved edits?")
+                .setMessage("Reloading tags from file will discard your unsaved edits and cover changes.")
+                .setPositiveButton("Reload") { _, _ -> runReload() }
+                .setNegativeButton(android.R.string.cancel, null)
+                .show()
+        } else {
+            runReload()
         }
     }
 }

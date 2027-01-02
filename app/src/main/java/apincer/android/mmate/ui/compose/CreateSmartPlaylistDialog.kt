@@ -26,10 +26,24 @@ import apincer.music.core.utils.StringUtils
 
 @Composable
 fun CreateSmartPlaylistDialog(
-    availableTracks: List<Track>,
+    availableTracks: List<Track>? = null,
     onDismiss: () -> Unit,
     onSave: (PlaylistEntry) -> Unit
 ) {
+    var loadedTracks by remember(availableTracks) { mutableStateOf(availableTracks?.filterNot { it.isContainer }) }
+    LaunchedEffect(availableTracks) {
+        if (availableTracks == null) {
+            loadedTracks = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                apincer.android.mmate.MusixMateApp.getInstance()
+                    ?.tagRepository
+                    ?.allMusicsForPlaylist
+                    ?.filterNot { it.isContainer }
+                    .orEmpty()
+            }
+        }
+    }
+    val effectiveTracks = loadedTracks.orEmpty()
+    val counting = loadedTracks == null
     var title by remember { mutableStateOf("") }
     var minDrScore by remember { mutableStateOf(0f) }
     var hiresOnly by remember { mutableStateOf(false) }
@@ -52,8 +66,8 @@ fun CreateSmartPlaylistDialog(
         }
     }
 
-    val matchingTracks = remember(tempEntry, availableTracks) {
-        availableTracks.filter { tempEntry.matchesSmartCriteria(it) }
+    val matchingTracks = remember(tempEntry, effectiveTracks) {
+        effectiveTracks.filter { tempEntry.matchesSmartCriteria(it) }
     }
     val matchingCount = matchingTracks.size
     val matchingSize = remember(matchingTracks) {
@@ -230,7 +244,7 @@ fun CreateSmartPlaylistDialog(
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = "$matchingCount tracks • ${StringUtils.formatStorageSize(matchingSize)}",
+                            text = if (counting) "Counting…" else "$matchingCount tracks • ${StringUtils.formatStorageSize(matchingSize)}",
                             color = Color.White,
                             fontSize = 12.sp,
                             fontFamily = FontFamily.Monospace

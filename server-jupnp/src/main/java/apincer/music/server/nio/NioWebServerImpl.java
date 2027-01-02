@@ -111,7 +111,8 @@ public class NioWebServerImpl extends BaseServer implements WebServer {
         String userAgent = request.getHeader("User-Agent", "Unknown");
         apincer.music.core.server.ClientRegistry.observe(remoteHost, request.getHeaders(), rawUri);
         try {
-            ContentHolder contentHolder = resolveRequest(rawUri, remoteHost, userAgent);
+            boolean isHead = "HEAD".equalsIgnoreCase(request.getMethod());
+            ContentHolder contentHolder = resolveRequest(rawUri, remoteHost, userAgent, isHead);
             if (contentHolder == null || !contentHolder.exists()) {
                 return createErrorResponse(HTTP_NOT_FOUND, "Not found");
             }

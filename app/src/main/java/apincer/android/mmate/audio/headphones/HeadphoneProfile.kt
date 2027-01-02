@@ -55,6 +55,11 @@ data class HeadphoneBinding(
         SoundMode.BASS -> copy(soundMode = SoundMode.CUSTOM, bassDb = 4.0).normalized()
         else -> normalized()
     }
+
+    companion object {
+        /** Default for newly configured outputs (Neutral/Reference), while the constructor default stays CUSTOM for legacy JSON migration. */
+        fun defaultForNew(): HeadphoneBinding = HeadphoneBinding(soundMode = SoundMode.REFERENCE)
+    }
 }
 
 @Serializable

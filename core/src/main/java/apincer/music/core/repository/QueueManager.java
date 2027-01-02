@@ -33,6 +33,8 @@ public class QueueManager {
     private static final String TAG = "QueueManager";
     private static final String PLAY_NEXT_STATE_PREFIX = "PLAY_NEXT=";
     private static final String ADDED_STATE_PREFIX = "ADDED=";
+    private static final String SMART_STATE_PREFIX = "SMART=";
+    private static final String SOURCE_TRACK_STATE_PREFIX = "SRC_TRK=";
 
     /**
      * Repository for accessing persistent queue items from the database.
@@ -130,6 +132,7 @@ public class QueueManager {
         setShuffle(false);
         setRepeatMode(RepeatMode.OFF);
         persistSmartState();
+        notifyQueueChanged();
     }
 
     public synchronized boolean isPlayNext(long trackId) {
@@ -159,11 +162,19 @@ public class QueueManager {
             smartTrackIds.clear();
         }
         persistSmartState();
+        notifyQueueChanged();
     }
 
     /** Called on a worker, never on the audio/UI thread. Queries are outside the lock. */
     public boolean refreshSmartQueue() {
-        return fillFromSource(false);
+        boolean filled = fillFromSource(false);
+        if (filled) return true;
+        // When the lookahead is already full, replace only upcoming smart suggestions (keeping user-added tracks)
+        boolean full;
+        synchronized (this) {
+            full = source != Source.MANUAL && remainingSmartSlots() == 0;
+        }
+        return full && fillFromSource(true);
     }
 
     /**
@@ -326,6 +337,10 @@ public class QueueManager {
             shuffle = q.isShuffle;
             repeatMode = q.repeatMode;
         }
+
+        public boolean isEmpty() {
+            return tracks.isEmpty();
+        }
     }
 
     public synchronized Snapshot snapshot() {
@@ -412,6 +427,10 @@ public class QueueManager {
         for (Long id : playNextIds) state.append(id).append(',');
         state.append('|').append(ADDED_STATE_PREFIX);
         for (Long id : addedIds) state.append(id).append(',');
+        state.append('|').append(SMART_STATE_PREFIX);
+        for (Long id : smartTrackIds) state.append(id).append(',');
+        state.append('|').append(SOURCE_TRACK_STATE_PREFIX);
+        for (Long id : sourceTrackIds) state.append(id).append(',');
         dbHelper.saveSmartQueueState(state.toString());
     }
 
@@ -420,11 +439,21 @@ public class QueueManager {
         if (state == null || state.isEmpty()) return;
         try {
             String[] parts = state.split("\\|", -1);
-            // Last field, absent in state saved before 3.41.1
-            boolean hasAddedState = parts.length > 5 && parts[parts.length - 1].startsWith(ADDED_STATE_PREFIX);
-            if (hasAddedState) {
-                addQueuedIds(parts[parts.length - 1].substring(ADDED_STATE_PREFIX.length()), addedIds);
-                parts = java.util.Arrays.copyOf(parts, parts.length - 1);
+            // Parse trailing tagged sections in reverse order (backward compatible with older saves)
+            while (parts.length > 4) {
+                String last = parts[parts.length - 1];
+                if (last.startsWith(SOURCE_TRACK_STATE_PREFIX)) {
+                    addQueuedIds(last.substring(SOURCE_TRACK_STATE_PREFIX.length()), sourceTrackIds);
+                    parts = java.util.Arrays.copyOf(parts, parts.length - 1);
+                } else if (last.startsWith(SMART_STATE_PREFIX)) {
+                    addQueuedIds(last.substring(SMART_STATE_PREFIX.length()), smartTrackIds);
+                    parts = java.util.Arrays.copyOf(parts, parts.length - 1);
+                } else if (last.startsWith(ADDED_STATE_PREFIX)) {
+                    addQueuedIds(last.substring(ADDED_STATE_PREFIX.length()), addedIds);
+                    parts = java.util.Arrays.copyOf(parts, parts.length - 1);
+                } else {
+                    break;
+                }
             }
             source = Source.valueOf(parts[0]);
             Integer anchor = indexMap.get(Long.parseLong(parts[1]));
@@ -452,6 +481,8 @@ public class QueueManager {
             sessionIds.clear();
             playNextIds.clear();
             addedIds.clear();
+            smartTrackIds.clear();
+            sourceTrackIds.clear();
             activePlaylistName = null;
             Log.w(TAG, "Ignoring invalid smart queue state", e);
         }
@@ -545,13 +576,16 @@ public class QueueManager {
             updateShuffleOrder();
         }
         persistSmartState();
+        notifyQueueChanged();
         return true;
     }
 
     public synchronized void enqueuePlayingQueue(List<Track> songs) {
         if (songs == null || songs.isEmpty()) return;
         if (source != Source.MANUAL && !autoFilling) {
-            for (int i = songs.size() - 1; i >= 0; i--) addPlayNext(songs.get(i));
+            for (Track song : songs) {
+                if (song != null && !song.isContainer()) addSmartQueuedTrack(song);
+            }
             return;
         }
         
@@ -597,12 +631,65 @@ public class QueueManager {
         }
     }
 
+    /** FIFO insertion for smart/mood mode: places user-queued tracks after contiguous playNext tracks, ahead of smart suggestions. */
+    private void addSmartQueuedTrack(Track song) {
+        if (song == null || song.isContainer()) return;
+        sessionIds.add(song.getId());
+        smartTrackIds.remove(song.getId());
+        sourceTrackIds.remove(song.getId());
+        playNextIds.add(song.getId());
+        addedIds.add(song.getId());
+
+        int existingIndex = -1;
+        for (int i = 0; i < queueList.size(); i++) {
+            if (queueList.get(i).getId() == song.getId()) {
+                existingIndex = i;
+                break;
+            }
+        }
+        if (existingIndex != -1 && existingIndex == currentIndex) {
+            // Do not move the currently playing track away from its active slot
+            persistSmartState();
+            notifyQueueChanged();
+            return;
+        }
+        if (existingIndex != -1) {
+            queueList.remove(existingIndex);
+            if (existingIndex < currentIndex) currentIndex--;
+            if (existingIndex < playbackIndex) playbackIndex--;
+        }
+        if (queueList.isEmpty()) {
+            queueList.add(song);
+            currentIndex = 0;
+            playbackIndex = 0;
+        } else {
+            int insertPos = Math.max(0, currentIndex + 1);
+            if (anchorRemoved) {
+                insertPos = queueList.size();
+            } else {
+                while (insertPos < queueList.size() && playNextIds.contains(queueList.get(insertPos).getId())) {
+                    insertPos++;
+                }
+            }
+            queueList.add(Math.min(insertPos, queueList.size()), song);
+        }
+        rebuildIndexMap();
+        try {
+            dbHelper.savePlayingQueue(queueList);
+        } catch (Exception e) {
+            Log.e(TAG, "Failed to persist playing queue", e);
+        }
+        updateShuffleOrder();
+        persistSmartState();
+        notifyQueueChanged();
+    }
+
     public synchronized void addPlayingQueue(Track song) {
         if (song == null) return;
         smartTrackIds.remove(song.getId());
         sourceTrackIds.remove(song.getId());
         if (source != Source.MANUAL) {
-            addPlayNext(song);
+            addSmartQueuedTrack(song);
             return;
         }
         playNextIds.remove(song.getId());
@@ -616,7 +703,10 @@ public class QueueManager {
                 break;
             }
         }
-        boolean wasCurrent = (existingIndex != -1 && existingIndex == currentIndex);
+        if (existingIndex != -1 && existingIndex == currentIndex) {
+            // Keep the currently playing track in place so the remaining queued tracks still play
+            return;
+        }
         boolean wasPlayback = (existingIndex != -1 && existingIndex == playbackIndex);
         if (existingIndex != -1) {
             shuffleIds.remove(song.getId()); // re-added: slot it in again among upcoming tracks
@@ -631,9 +721,6 @@ public class QueueManager {
 
         queueList.add(song);
         int newIndex = queueList.size() - 1;
-        if (wasCurrent) {
-            currentIndex = newIndex;
-        }
         if (wasPlayback) {
             playbackIndex = newIndex;
         }
@@ -1263,6 +1350,25 @@ public class QueueManager {
         queueList.add(toPos, moved);
         rebuildIndexMap();
 
+        if (source != Source.MANUAL && moved != null && smartTrackIds.contains(moved.getId())) {
+            // Promote a smart suggestion dragged into the user-positioned zone ahead of any non-smart track
+            boolean aheadOfUserTrack = false;
+            int start = Math.max(0, currentIndex + 1);
+            for (int i = toPos + 1; i < queueList.size(); i++) {
+                if (i >= start && !smartTrackIds.contains(queueList.get(i).getId())) {
+                    aheadOfUserTrack = true;
+                    break;
+                }
+            }
+            if (aheadOfUserTrack || (currentIndex >= 0 && toPos <= currentIndex)) {
+                smartTrackIds.remove(moved.getId());
+                sourceTrackIds.remove(moved.getId());
+                playNextIds.add(moved.getId());
+                addedIds.add(moved.getId());
+                persistSmartState();
+            }
+        }
+
         if (currentTrack != null && indexMap.containsKey(currentTrack.getId())) {
             currentIndex = indexMap.get(currentTrack.getId());
         }
@@ -1352,12 +1458,46 @@ public class QueueManager {
         }
     }
 
+    /** Restores a track removed via swipe-Undo along with its original anchor and smart/playNext provenance. */
+    public synchronized void restoreRemovedTrack(Track track, int targetPos, boolean wasAnchor, boolean wasSmart, boolean wasPlayNext) {
+        if (track == null || track.isContainer()) return;
+        int insertAt = Math.max(0, Math.min(targetPos, queueList.size()));
+        queueList.add(insertAt, track);
+        if (wasAnchor) {
+            clearRemovedAnchor();
+            currentIndex = insertAt;
+            playbackIndex = insertAt;
+        } else {
+            if (currentIndex >= insertAt) currentIndex++;
+            if (playbackIndex >= insertAt) playbackIndex++;
+        }
+        rebuildIndexMap();
+        if (wasSmart && source != Source.MANUAL) {
+            smartTrackIds.add(track.getId());
+            playNextIds.remove(track.getId());
+            addedIds.remove(track.getId());
+        } else if (wasPlayNext) {
+            smartTrackIds.remove(track.getId());
+            playNextIds.add(track.getId());
+            addedIds.add(track.getId());
+        }
+        try {
+            dbHelper.savePlayingQueue(queueList);
+        } catch (Exception e) {
+            Log.e(TAG, "Failed to persist restored queue track", e);
+        }
+        updateShuffleOrder();
+        persistSmartState();
+        notifyQueueChanged();
+    }
+
     public synchronized void emptyPlayingQueue() {
         clearRemovedAnchor();
         source = Source.MANUAL;
         sourceRevision++;
         sessionIds.clear();
         smartTrackIds.clear();
+        sourceTrackIds.clear();
         playNextIds.clear();
         addedIds.clear();
         dbHelper.emptyPlayingQueue();
@@ -1369,5 +1509,6 @@ public class QueueManager {
         currentIndex = -1;
         playbackIndex = -1;
         persistSmartState();
+        notifyQueueChanged();
     }
 }

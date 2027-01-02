@@ -109,10 +109,11 @@ public class ReplayGainManagerTest {
     }
 
     @Test
-    public void positiveGainIsNeverBoostedPastZeroDb() {
-        ReplayGainManager.Leveling l = ReplayGainManager.level("track", RG2, 0f, false, tags(5.0, 0.3));
-        assertEquals(1.0f, l.volume, 0f);
-        assertEquals(0.0, l.appliedDb(), 0.001);
+    public void unguardedPositiveGainBoostsUpToMaxBoost() {
+        ReplayGainManager.Leveling boosted = ReplayGainManager.level("track", RG2, 0f, false, tags(5.0, 0.3));
+        assertEquals(5.0, boosted.appliedDb(), 0.01);
+        ReplayGainManager.Leveling capped = ReplayGainManager.level("track", RG2, 0f, false, tags(30.0, 0.3));
+        assertEquals(12.0, capped.appliedDb(), 0.01);
     }
 
     @Test

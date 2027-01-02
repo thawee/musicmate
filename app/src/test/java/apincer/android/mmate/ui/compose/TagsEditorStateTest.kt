@@ -82,9 +82,10 @@ class TagsEditorStateTest {
         assertFalse(restored.albumModified)
     }
     @Test
-    fun blankBatchReplacementPreservesIndividualValuesButSingleTrackCanBeCleared() {
-        assertEquals("Original A", TagsEditorState.valueForSave("", "Original A", true, true))
+    fun explicitClearClearsFieldInSingleAndMultiSelectionWhileUntouchedPreserves() {
+        assertEquals("", TagsEditorState.valueForSave("", "Original A", true, true))
         assertEquals("", TagsEditorState.valueForSave("", "Original A", true, false))
+        assertEquals("Original A", TagsEditorState.valueForSave(TagsEditorState.MULTI_VALUES_MARKER, "Original A", true, true))
         assertEquals("Original A", TagsEditorState.valueForSave("New", "Original A", false, true))
     }
 }

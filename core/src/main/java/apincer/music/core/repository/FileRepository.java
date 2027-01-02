@@ -498,6 +498,10 @@ public class FileRepository {
         if (TagWriter.isSupportedFileFormat(item.getPath())) {
             boolean written = TagWriter.writeTagToFile(getContext(), item);
             if (written) {
+                File writtenFile = new File(item.getPath());
+                if (writtenFile.exists()) {
+                    item.setFileLastModified(writtenFile.lastModified());
+                }
                 tagRepos.saveTag(item);
                 return true;
             } else {

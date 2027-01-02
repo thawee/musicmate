@@ -161,34 +161,46 @@ public class AndroidMusicFileAccess implements MusicFileAccess {
 
     @Override
     public void edit(File target, FileEditor editor) throws Exception {
-        Doc doc = doc(target);
-        if (doc == null) {
-            paths.edit(target, editor);
-            return;
-        }
-        File dir = Files.createTempDirectory(context.getCacheDir().toPath(), "edit-").toFile();
-        File working = new File(dir, target.getName());
+        java.util.concurrent.locks.ReentrantLock lock = FileSystem.lockFor(target);
+        lock.lock();
         try {
-            try (InputStream in = resolver.openInputStream(doc.uri)) {
-                if (in == null) throw new IOException("Cannot read " + target);
-                Files.copy(in, working.toPath());
+            Doc doc = doc(target);
+            if (doc == null) {
+                paths.edit(target, editor);
+                return;
             }
-            editor.edit(working);
-            replace(doc, out -> Files.copy(working.toPath(), out));
+            File dir = Files.createTempDirectory(context.getCacheDir().toPath(), "edit-").toFile();
+            File working = new File(dir, target.getName());
+            try {
+                try (InputStream in = resolver.openInputStream(doc.uri)) {
+                    if (in == null) throw new IOException("Cannot read " + target);
+                    Files.copy(in, working.toPath());
+                }
+                editor.edit(working);
+                replace(doc, out -> Files.copy(working.toPath(), out));
+            } finally {
+                File[] leftovers = dir.listFiles();
+                if (leftovers != null) for (File leftover : leftovers) leftover.delete();
+                dir.delete();
+            }
         } finally {
-            File[] leftovers = dir.listFiles();
-            if (leftovers != null) for (File leftover : leftovers) leftover.delete();
-            dir.delete();
+            lock.unlock();
         }
     }
 
     @Override
     public void writeAtomically(File target, ContentWriter writer) throws IOException {
-        Doc doc = doc(target);
-        if (doc == null) {
-            paths.writeAtomically(target, writer);
-        } else {
-            replace(doc, writer);
+        java.util.concurrent.locks.ReentrantLock lock = FileSystem.lockFor(target);
+        lock.lock();
+        try {
+            Doc doc = doc(target);
+            if (doc == null) {
+                paths.writeAtomically(target, writer);
+            } else {
+                replace(doc, writer);
+            }
+        } finally {
+            lock.unlock();
         }
     }
 
@@ -331,9 +343,20 @@ public class AndroidMusicFileAccess implements MusicFileAccess {
                     && moveOnVolume(sourceDoc, targetDoc)) {
                 return true;
             }
+            // Refuse to copy when the source cannot be removed without a folder grant,
+            // so Organize never creates silent duplicate files.
+            if (sourceDoc == null && !Environment.isExternalStorageManager() && !inAppStorage(source)) {
+                Log.w(TAG, "Cannot move without source folder write access: " + source);
+                return false;
+            }
+            boolean targetExisted = exists(target, targetDoc);
             // Another volume, or one side is app storage: copy, then remove the source
             copy(source, target);
-            if (!delete(source)) Log.w(TAG, "Copied but could not remove " + source);
+            if (!delete(source)) {
+                Log.w(TAG, "Copied but could not remove " + source + "; rolling back target.");
+                if (!targetExisted) delete(target);
+                return false;
+            }
             return true;
         } catch (Exception e) {
             Log.e(TAG, "move " + source + " -> " + target, e);

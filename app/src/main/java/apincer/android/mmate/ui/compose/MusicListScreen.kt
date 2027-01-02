@@ -279,7 +279,7 @@ fun MusicListScreen(
                     contentPadding = PaddingValues(
                         bottom = 120.dp,
                         top = 8.dp,
-                        end = 10.dp   // make room for the scrollbar thumb
+                        end = 24.dp   // clear the 24dp fast-scrollbar touch target
                     )
                 ) {
                     if (headerCount > 0) {
@@ -334,12 +334,13 @@ fun MusicListScreen(
                     totalItems = tracks.size + headerCount,
                     modifier = Modifier.fillMaxSize().padding(top = 8.dp, bottom = 120.dp),
                     itemLabel = { index ->
-                        tracks.getOrNull(index - headerCount)
-                            ?.title
-                            ?.trimStart()
-                            ?.firstOrNull()
-                            ?.uppercaseChar()
-                            ?.toString() ?: "#"
+                        val t = tracks.getOrNull(index - headerCount)
+                        val raw = when {
+                            t == null -> null
+                            t.isContainer -> t.title
+                            else -> t.title
+                        }
+                        raw?.trimStart()?.firstOrNull()?.uppercaseChar()?.toString() ?: "#"
                     }
                 )
             }

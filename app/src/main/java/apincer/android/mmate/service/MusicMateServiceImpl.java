@@ -441,10 +441,41 @@ public class MusicMateServiceImpl extends MediaLibraryService implements Playbac
 
     // ==================== Service Lifecycle ====================
 
+    private static volatile MusicMateServiceImpl activeInstance;
+
+    /** Pauses active local or driven DLNA playback when tests or calibration need quiet audio output. */
+    public static void pauseIfPlaying() {
+        MusicMateServiceImpl instance = activeInstance;
+        if (instance == null) return;
+        new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> {
+            MusicMateServiceImpl current = activeInstance;
+            if (current != null && current.isPlaying()) {
+                current.pausePlayer();
+            }
+        });
+    }
+
+    /** Notifies a running service of deleted tracks without promoting it to a mediaPlayback foreground service. */
+    public static void notifyTracksDeleted(long[] trackIds) {
+        if (trackIds == null || trackIds.length == 0) return;
+        MusicMateServiceImpl instance = activeInstance;
+        if (instance == null) return;
+        instance.onDeletionNotice(trackIds);
+    }
+
+    /** Notifies a running service that a track file moved without promoting it to a mediaPlayback foreground service. */
+    public static void notifyTrackMoved(long trackId) {
+        if (trackId == -1) return;
+        MusicMateServiceImpl instance = activeInstance;
+        if (instance == null) return;
+        instance.onTrackMoved(trackId);
+    }
+
     @OptIn(markerClass = UnstableApi.class)
     @Override
     public void onCreate() {
         super.onCreate();
+        activeInstance = this;
         // Queue edits and Repeat/Shuffle changes can make the preloaded gapless follower stale
         queueManager.setQueueChangeListener(() -> {
             if (preloadRecheckPending.compareAndSet(false, true)) {
@@ -487,7 +518,22 @@ public class MusicMateServiceImpl extends MediaLibraryService implements Playbac
         if (androidPlayer.getInternalExoPlayer() != null) {
             // Session Next/Previous (notification, lock screen, headset) follow the MusicMate queue
             sessionPlayer = new QueueAwareSessionPlayer(
-                    androidPlayer.getInternalExoPlayer(), this::skipToNextInQueue, this::skipToPrevious);
+                    androidPlayer.getInternalExoPlayer(),
+                    this::skipToNextInQueue,
+                    this::skipToPrevious,
+                    () -> queueManager != null && queueManager.isShuffle(),
+                    () -> {
+                        if (queueManager == null) return androidx.media3.common.Player.REPEAT_MODE_OFF;
+                        return switch (queueManager.getRepeatMode()) {
+                            case ALL -> androidx.media3.common.Player.REPEAT_MODE_ALL;
+                            case ONE -> androidx.media3.common.Player.REPEAT_MODE_ONE;
+                            default -> androidx.media3.common.Player.REPEAT_MODE_OFF;
+                        };
+                    },
+                    this::setShuffleMode,
+                    mode -> setRepeatMode(mode == androidx.media3.common.Player.REPEAT_MODE_ALL ? "ALL"
+                            : mode == androidx.media3.common.Player.REPEAT_MODE_ONE ? "ONE" : "OFF"),
+                    this::consumePendingLocalResume);
             mediaLibrarySession = new MediaLibrarySession.Builder(this, sessionPlayer, new MediaLibrarySession.Callback() {
                 @Override
                 public MediaSession.ConnectionResult onConnect(MediaSession session, MediaSession.ControllerInfo controller) {
@@ -497,13 +543,6 @@ public class MusicMateServiceImpl extends MediaLibraryService implements Playbac
                         return new MediaSession.ConnectionResult.AcceptedResultBuilder(session, controller)
                                 .setAvailableSessionCommands(sessionCommands).build();
                     }
-                    androidx.media3.common.Player.Commands commands =
-                            MediaSession.ConnectionResult.DEFAULT_PLAYER_COMMANDS.buildUpon()
-                                    .remove(androidx.media3.common.Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM)
-                                    .remove(androidx.media3.common.Player.COMMAND_SEEK_TO_MEDIA_ITEM)
-                                    .remove(androidx.media3.common.Player.COMMAND_SEEK_BACK)
-                                    .remove(androidx.media3.common.Player.COMMAND_SEEK_FORWARD)
-                                    .build();
                     if (!controller.isTrusted()) {
                         // Other apps keep transport controls but cannot load their own URIs into the player
                         return new MediaSession.ConnectionResult.AcceptedResultBuilder(session, controller)
@@ -511,9 +550,11 @@ public class MusicMateServiceImpl extends MediaLibraryService implements Playbac
                                         MediaSession.ConnectionResult.DEFAULT_PLAYER_COMMANDS))
                                 .build();
                     }
+                    // Trusted controllers (SystemUI lockscreen, Android Auto, Bluetooth AVRCP) keep seek commands
                     return new MediaSession.ConnectionResult.AcceptedResultBuilder(session, controller)
                             .setAvailableSessionCommands(sessionCommands)
-                            .setAvailablePlayerCommands(commands).build();
+                            .setAvailablePlayerCommands(withoutMediaItemLoading(
+                                    MediaSession.ConnectionResult.DEFAULT_PLAYER_COMMANDS)).build();
                 }
 
                 @Override
@@ -768,6 +809,26 @@ public class MusicMateServiceImpl extends MediaLibraryService implements Playbac
         carReadyHandler.post(checkCarReady);
     }
 
+    private boolean isDmrStartupPlaceholder() {
+        if (dmrStartupTimeoutTask != null) return true;
+        PlaybackTarget current = getActivePlayer();
+        return current != null && current.isStreaming() && "Scanning for players…".equals(current.getDisplayName());
+    }
+
+    private void switchToLocalKeepingChoice() {
+        String chosen = apincer.music.core.Settings.getLastPlayerTargetId(getApplicationContext());
+        switchPlayer(ExternalAndroidPlayer.LOCAL_TARGET_ID, true);
+        apincer.music.core.Settings.setLastPlayerTargetId(getApplicationContext(), chosen);
+    }
+
+    private void switchToLocalForAutoStart() {
+        if (dmrStartupTimeoutTask != null) {
+            dmrStartupTimeoutTask.cancel(false);
+            dmrStartupTimeoutTask = null;
+        }
+        switchToLocalKeepingChoice();
+    }
+
     private final Runnable checkCarReady = new Runnable() {
         @Override
         public void run() {
@@ -782,9 +843,13 @@ public class MusicMateServiceImpl extends MediaLibraryService implements Playbac
                     Track track = getNowPlayingSong();
                     if (track == null) track = queueManager.getCurrentTrack();
                     if (track == null && queueManager.getQueueSize() > 0) track = queueManager.getSongs().get(0);
-                    if (isPlaying() || !isLocalTarget()) {
+                    if (isPlaying()) {
                         endCarWait();
                         return;
+                    }
+                    if (!isLocalTarget()) {
+                        // In the car, prefer local playback without overwriting the saved home DLNA player
+                        switchToLocalForAutoStart();
                     }
                     if (track == null) {
                         playDriveMood();
@@ -824,10 +889,13 @@ public class MusicMateServiceImpl extends MediaLibraryService implements Playbac
             java.util.List<Track> songs = queueManager.getSongs();
             Track first = filled && !songs.isEmpty() ? songs.get(0) : null;
             androidx.core.content.ContextCompat.getMainExecutor(this).execute(() -> {
-                if (first == null || isPlaying() || !isLocalTarget()) {
+                if (first == null || isPlaying()) {
                     Log.i(TAG, "Play when the car connects: nothing to resume and the " + mood + " mood found no tracks");
                     endCarWait();
                     return;
+                }
+                if (!isLocalTarget()) {
+                    switchToLocalForAutoStart();
                 }
                 Log.i(TAG, "Play when the car connects: nothing to resume, playing the " + mood + " mood from " + first.getId());
                 playSong(first);
@@ -844,9 +912,9 @@ public class MusicMateServiceImpl extends MediaLibraryService implements Playbac
 
     public void startServers() {
         serverWanted = true;
-        // Entered here, where the start usually comes from the app on screen, not later from the hub.
-        // Without a network the hub only waits for one; its STARTING status then enters the foreground.
-        if (NetworkUtils.isServerNetworkAvailable()) syncServerForeground(MediaServerHub.ServerStatus.STARTING);
+        // Enter foreground immediately while the user action is on screen so a later hotspot/Wi-Fi
+        // connect in the background keeps connectedDevice foreground protection on Android 14+.
+        syncServerForeground(MediaServerHub.ServerStatus.STARTING);
         mediaHub.start(); // the hub reports STARTING, then RUNNING or ERROR
     }
 
@@ -854,6 +922,10 @@ public class MusicMateServiceImpl extends MediaLibraryService implements Playbac
         serverWanted = false;
         syncServerForeground(MediaServerHub.ServerStatus.STOPPED);
         mediaHub.stop();
+        PlaybackTarget current = getActivePlayer();
+        if (current != null && current.isStreaming()) {
+            switchToLocalKeepingChoice();
+        }
         statusLiveData.postValue(MediaServerHub.ServerStatus.STOPPED);
     }
 
@@ -962,6 +1034,7 @@ public class MusicMateServiceImpl extends MediaLibraryService implements Playbac
             androidPlayer.release();
         }
         deactivatePlayer(getActivePlayer());
+        if (activeInstance == this) activeInstance = null;
         super.onDestroy();
     }
 
@@ -1045,6 +1118,9 @@ public class MusicMateServiceImpl extends MediaLibraryService implements Playbac
         queueManager.whenLoaded(() -> androidx.core.content.ContextCompat.getMainExecutor(this).execute(() -> {
             Track track = getNowPlayingSong();
             if (track == null) track = queueManager.getCurrentTrack();
+            if (!isLocalTarget() && isDmrStartupPlaceholder()) {
+                switchToLocalForAutoStart();
+            }
             if (track == null || track.getPath() == null || !isLocalTarget()) {
                 result.setException(new IllegalStateException("Nothing to resume on local playback"));
                 return;
@@ -1332,17 +1408,32 @@ public class MusicMateServiceImpl extends MediaLibraryService implements Playbac
         triggerPlaybackStateUpdate();
     }
 
+    private boolean consumePendingLocalResume() {
+        PendingResume pending = pendingResume;
+        PlaybackTarget target = currentPlayerFlow.getValue().orElse(null);
+        if (pending == null || target == null || isControllable(target) || !pending.targetId.equals(target.getTargetId())) {
+            return false;
+        }
+        pendingResume = null;
+        new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> {
+            playSong(pending.track, false);
+            if (pending.positionMs > 1000) seekTo(pending.positionMs);
+        });
+        return true;
+    }
+
     @Override
     public void setRepeatMode(String mode) {
         try {
-            if ("0".equals(mode)) {
+            String normalized = mode == null ? "" : mode.trim().toUpperCase(java.util.Locale.ROOT);
+            if ("0".equals(normalized) || "NONE".equals(normalized) || "OFF".equals(normalized)) {
                 queueManager.setRepeatMode(apincer.music.core.repository.QueueManager.RepeatMode.OFF);
-            } else if ("1".equals(mode)) {
+            } else if ("1".equals(normalized) || "ALL".equals(normalized)) {
                 queueManager.setRepeatMode(apincer.music.core.repository.QueueManager.RepeatMode.ALL);
-            } else if ("2".equals(mode)) {
+            } else if ("2".equals(normalized) || "ONE".equals(normalized)) {
                 queueManager.setRepeatMode(apincer.music.core.repository.QueueManager.RepeatMode.ONE);
             } else {
-                queueManager.setRepeatMode(apincer.music.core.repository.QueueManager.RepeatMode.valueOf(mode));
+                queueManager.setRepeatMode(apincer.music.core.repository.QueueManager.RepeatMode.valueOf(normalized));
             }
         } catch (IllegalArgumentException e) {
             Log.w(TAG, "Unknown repeat mode: " + mode + ", defaulting to OFF");
@@ -1894,6 +1985,10 @@ public class MusicMateServiceImpl extends MediaLibraryService implements Playbac
                                 dmrStartupTimeoutTask = null;
                             }
                             currentPlayerFlow.setValue(Optional.of(live));
+                            if (mediaHub != null && isControllable(live)) {
+                                mediaHub.playerActivate(targetId, playbackCallback);
+                            }
+                            postSessionRefresh();
                             // A read made while only the placeholder existed found no device
                             if (dmrVolume < 0) refreshRendererVolume(live);
                         }
@@ -2297,19 +2392,28 @@ public class MusicMateServiceImpl extends MediaLibraryService implements Playbac
     /** Removes every deleted track first, then advances once, so playback never starts one that is also going. */
     private void onTracksDeleted(long[] trackIds) {
         Track current = getNowPlayingSong();
+        boolean wasPlaying = isPlaying();
         boolean isCurrent = false;
         for (long trackId : trackIds) {
             if (current != null && current.getId() == trackId) isCurrent = true;
+            if (pendingResume != null && pendingResume.track != null && pendingResume.track.getId() == trackId) {
+                pendingResume = null;
+            }
             if (queueManager != null) queueManager.removeTrackById(trackId);
         }
         if (isCurrent) {
-            Log.i(TAG, "Currently playing track deleted (ID " + current.getId() + "). Advancing to next track in queue.");
+            Log.i(TAG, "Currently playing track deleted (ID " + current.getId() + ").");
+            if (isMonitoredStream(getActivePlayer())) {
+                currentTrackFlow.setValue(Optional.empty());
+                return;
+            }
             // The queue keeps the deleted track's follower; null means it was the last track
             Track next = (queueManager != null) ? queueManager.getNextTrack(true) : null;
-            if (next != null) {
+            if (next != null && wasPlaying) {
                 playSong(next);
             } else {
                 stopPlaying();
+                currentTrackFlow.setValue(Optional.ofNullable(next));
             }
         }
     }

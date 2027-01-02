@@ -219,6 +219,9 @@ public interface TrackDao {
     @Query("DELETE FROM musictag")
     void purgeDatabase();
 
+    @Query("UPDATE musictag SET fileLastModified = :lastModified WHERE path = :path")
+    void updateFileLastModified(String path, long lastModified);
+
     @Query("SELECT * FROM musictag")
     List<TrackEntity> getAllTracks();
 

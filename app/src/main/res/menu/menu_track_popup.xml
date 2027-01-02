@@ -7,6 +7,11 @@
     <!-- Playback group — only relevant when a player device is active -->
     <group android:id="@+id/group_playback">
         <item
+            android:id="@+id/action_select_track"
+            android:icon="@drawable/ic_check_24"
+            android:title="@string/action_select_track"
+            app:showAsAction="never" />
+        <item
             android:id="@+id/action_play_now"
             android:icon="@drawable/ic_baseline_play_arrow_24"
             android:title="Play Now"

@@ -116,8 +116,23 @@ internal fun VolumeLevelingControl(
     trackPath: String? = MainScaffoldState.get().nowPlayingState.track.value?.path
 ) {
     val context = LocalContext.current.applicationContext
+    val tuningStatus by apincer.android.mmate.audio.headphones.HeadphoneDsp.state.collectAsState()
+    val usbBypassed = tuningStatus.endpoint?.usb == true && !tuningStatus.binding.usbEqAllowed
     var mode by remember { mutableStateOf(Settings.getReplayGainMode(context).lowercase(Locale.ROOT)) }
     var preamp by remember { mutableStateOf(Settings.getReplayGainPreamp(context)) }
+    DisposableEffect(context) {
+        val prefs = androidx.preference.PreferenceManager.getDefaultSharedPreferences(context)
+        val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            if (key == apincer.music.core.Constants.PREF_REPLAYGAIN_MODE ||
+                key == apincer.music.core.Constants.PREF_REPLAYGAIN_PREAMP
+            ) {
+                mode = Settings.getReplayGainMode(context).lowercase(Locale.ROOT)
+                preamp = Settings.getReplayGainPreamp(context)
+            }
+        }
+        prefs.registerOnSharedPreferenceChangeListener(listener)
+        onDispose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
     val status = levelingStatus(rememberLeveling(trackPath), remoteTarget)
     val guard = outputGuardLight(local = remoteTarget == null)
     val guardState by OutputGuard.state.collectAsState()
@@ -159,6 +174,7 @@ internal fun VolumeLevelingControl(
         }
         when {
             remoteTarget != null && mode != "off" -> TuningHint(stringResource(R.string.leveling_not_applied))
+            usbBypassed && mode != "off" -> TuningHint("Bypassed to keep USB audio untouched until USB EQ is enabled.")
             status != null && mode != "off" -> Text(stringResource(R.string.leveling_now_playing, status.text),
                 color = status.color, fontSize = 13.sp,
                 modifier = Modifier.semantics { contentDescription = status.description })

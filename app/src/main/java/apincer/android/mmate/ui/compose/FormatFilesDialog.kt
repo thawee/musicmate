@@ -92,11 +92,11 @@ fun FormatFilesDialog(
                         modifier = Modifier.padding(start = 8.dp)
                     )
                 }
-                IconButton(onClick = onClose) {
+                IconButton(onClick = onClose, enabled = !isBusy) {
                     Icon(
                         painter = painterResource(id = R.drawable.round_close_24),
                         contentDescription = "Close",
-                        tint = Color(0xFFBDBDBD)
+                        tint = if (isBusy) MusicMateDesignTokens.Text.Muted.copy(alpha = 0.4f) else MusicMateDesignTokens.Text.Secondary
                     )
                 }
             }

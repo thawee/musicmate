@@ -16,7 +16,26 @@ import apincer.music.core.Constants;
 public class FileSystem {
     private static final String TAG = "FileSystem";
     private static final int DEFAULT_BUFFER_SIZE = 1024 * 4;
+    private static final int FILE_LOCK_STRIPES = 64;
+    private static final java.util.concurrent.locks.ReentrantLock[] FILE_LOCKS = new java.util.concurrent.locks.ReentrantLock[FILE_LOCK_STRIPES];
+    static {
+        for (int i = 0; i < FILE_LOCK_STRIPES; i++) {
+            FILE_LOCKS[i] = new java.util.concurrent.locks.ReentrantLock();
+        }
+    }
     private static volatile MusicFileAccess access = new PathMusicFileAccess();
+
+    /** Returns a per-path striped lock to serialize concurrent edits/writes to the same file. */
+    public static java.util.concurrent.locks.ReentrantLock lockFor(File file) {
+        String key;
+        try {
+            key = file.getCanonicalPath();
+        } catch (IOException e) {
+            key = file.getAbsolutePath();
+        }
+        int stripe = Math.floorMod(key.hashCode(), FILE_LOCK_STRIPES);
+        return FILE_LOCKS[stripe];
+    }
 
     FileSystem() {
         super();

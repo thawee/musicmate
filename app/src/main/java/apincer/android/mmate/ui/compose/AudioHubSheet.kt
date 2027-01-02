@@ -455,6 +455,13 @@ private fun AudioHubContainer(
                     .fillMaxSize()
                     .background(Brush.verticalGradient(listOf(Color(0xFF282B30), MusicMateDesignTokens.Surfaces.Canvas)))) {
                     bottomSheetScope.content()
+                    PlaybackMessageHost(
+                        state = MainScaffoldState.get(),
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .navigationBarsPadding()
+                            .padding(bottom = 12.dp)
+                    )
                 }
             }
         )

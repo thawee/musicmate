@@ -22,6 +22,12 @@ class CarAutoSelect(context: Context, private val events: Consumer<String>) {
     private val worker = Executors.newSingleThreadExecutor()
     @Volatile
     private var route: CarRoute? = null
+    private val handshakeListener: () -> Unit = {
+        later {
+            events.accept("car handshake: ${CarHandshake.last(app)?.name}")
+            if (route == CarRoute.AndroidAuto) select(CarRoute.AndroidAuto)
+        }
+    }
 
     fun start() {
         if (ContextCompat.checkSelfPermission(app, Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) {
@@ -29,17 +35,12 @@ class CarAutoSelect(context: Context, private val events: Consumer<String>) {
             events.accept("speaker auto-switch: Bluetooth permission not granted, cars are not recognised")
         }
         // A car that connects while Android Auto already plays is picked at once
-        CarHandshake.onRecorded = {
-            later {
-                events.accept("car handshake: ${CarHandshake.last(app)?.name}")
-                if (route == CarRoute.AndroidAuto) select(CarRoute.AndroidAuto)
-            }
-        }
+        CarHandshake.addOnRecorded(handshakeListener)
         events.accept("speaker auto-switch listening")
     }
 
     fun release() {
-        CarHandshake.onRecorded = null
+        CarHandshake.removeOnRecorded(handshakeListener)
         events.accept("speaker auto-switch stopped")
         worker.shutdown()
     }

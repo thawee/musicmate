@@ -48,6 +48,9 @@ public class LoudnessWorker extends Worker {
     public Result doWork() {
         Context context = getApplicationContext();
         if (!Settings.isMeasureLoudnessWhileCharging(context)) return Result.success();
+        if (isWorkRunning(context, "MusicScanWork") || isWorkRunning(context, AnalyzeTracksWorker.WORK_NAME)) {
+            return Result.retry();
+        }
 
         MusixMateApp app = (MusixMateApp) context;
         List<Track> library = app.getTagRepository().getAllMusics();
@@ -57,30 +60,65 @@ public class LoudnessWorker extends Worker {
         LoudnessTagger tagger = LoudnessTagger.create(app.getTagRepository());
         ReplayGainManager replayGain = ReplayGainManager.getInstance();
         for (List<Track> album : LoudnessTagger.byAlbum(library)) {
-            if (isStopped()) break;
+            if (isStopped() || isWorkRunning(context, "MusicScanWork") || isWorkRunning(context, AnalyzeTracksWorker.WORK_NAME)) {
+                break;
+            }
             List<Track> pending = new ArrayList<>(album.size());
+            List<String> alreadyTagged = new ArrayList<>();
             boolean untagged = false;
             for (Track track : album) {
-                if (checked.contains(track.getPath())) continue;
+                String path = track.getPath();
+                if (path == null || checked.contains(path)) continue;
+                if (!apincer.android.mmate.ui.MusicFolderAccess.canWrite(context, path)) continue;
                 pending.add(track);
-                ReplayGainManager.ReplayGainInfo info = replayGain.getReplayGain(track.getPath());
-                untagged |= info == null || !info.hasTrackGain;
+                ReplayGainManager.ReplayGainInfo info = replayGain.getReplayGain(path);
+                if (info == null || !info.hasTrackGain) {
+                    untagged = true;
+                } else {
+                    alreadyTagged.add(path);
+                }
             }
             if (pending.isEmpty()) continue;
 
+            List<String> completed = new ArrayList<>(alreadyTagged);
             if (untagged) {
                 int[] written = {0};
-                tagger.tag(pending, (track, ok) -> {
-                    if (ok) written[0]++;
-                });
+                try {
+                    tagger.tag(pending, (track, ok) -> {
+                        if (ok) {
+                            written[0]++;
+                            completed.add(track.getPath());
+                        }
+                    }, this::isStopped);
+                } catch (java.util.concurrent.CancellationException e) {
+                    if (written[0] > 0) Settings.markReplayGainTagsChanged(context);
+                    if (!completed.isEmpty()) {
+                        checked.addAll(completed);
+                        appendChecked(completed);
+                    }
+                    break;
+                }
                 if (written[0] > 0) Settings.markReplayGainTagsChanged(context);
             }
-            List<String> paths = new ArrayList<>(pending.size());
-            for (Track track : pending) paths.add(track.getPath());
-            checked.addAll(paths);
-            appendChecked(paths);
+            if (!completed.isEmpty()) {
+                checked.addAll(completed);
+                appendChecked(completed);
+            }
         }
         return Result.success();
+    }
+
+    private static boolean isWorkRunning(Context context, String workName) {
+        try {
+            List<androidx.work.WorkInfo> infos = WorkManager.getInstance(context).getWorkInfosForUniqueWork(workName).get();
+            if (infos == null) return false;
+            for (androidx.work.WorkInfo info : infos) {
+                if (info.getState() == androidx.work.WorkInfo.State.RUNNING) return true;
+            }
+        } catch (Exception e) {
+            Log.w(TAG, "Cannot check work state for " + workName, e);
+        }
+        return false;
     }
 
     private Set<String> readChecked() {

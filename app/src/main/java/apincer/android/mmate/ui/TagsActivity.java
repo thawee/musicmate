@@ -390,10 +390,13 @@ public class TagsActivity extends AppCompatActivity {
 
         viewModel = new ViewModelProvider(this).get(TagsViewModel.class);
 
-        if (savedInstanceState != null && viewModel.getEditItemsFlow().getValue().isEmpty()) {
-            viewModel.restoreDraftState(savedInstanceState.getBundle("tagDrafts"));
-            isDirty = viewModel.getDraftsDirty();
-            isSaved = savedInstanceState.getBoolean("tagsSaved");
+        if (savedInstanceState != null) {
+            if (viewModel.getEditItemsFlow().getValue().isEmpty()) {
+                viewModel.restoreDraftState(savedInstanceState.getBundle("tagDrafts"));
+            }
+            previewState = savedInstanceState.getBoolean("previewState", true);
+            isDirty = viewModel.getDraftsDirty() || viewModel.getEditorState().isAnyModified();
+            isSaved = savedInstanceState.getBoolean("tagsSaved", false);
         }
         long[] tagIds = getIntent().getLongArrayExtra("MUSIC_TAG_IDS");
         if (tagIds != null && tagIds.length > 0 && viewModel.getEditItemsFlow().getValue().isEmpty()) {
@@ -501,6 +504,7 @@ public class TagsActivity extends AppCompatActivity {
     protected void onSaveInstanceState(@NonNull Bundle outState) {
         outState.putBundle("tagDrafts", viewModel.saveDraftState());
         outState.putBoolean("tagsSaved", isSaved);
+        outState.putBoolean("previewState", previewState);
         super.onSaveInstanceState(outState);
     }
 
@@ -539,7 +543,8 @@ public class TagsActivity extends AppCompatActivity {
             @Override
             public void onPageSelected(int position) {
                 super.onPageSelected(position);
-                activeFragment = adapter.fragments.get(position);
+                Fragment restored = getSupportFragmentManager().findFragmentByTag("f" + position);
+                activeFragment = restored != null ? restored : adapter.fragments.get(position);
                 if (previewState) {
                     setupActionButtons(0);
                 } else {
@@ -558,6 +563,9 @@ public class TagsActivity extends AppCompatActivity {
         }
 
         appBarLayout.addOnOffsetChangedListener(new OffSetChangeListener());
+        if (!previewState) {
+            appBarLayout.setExpanded(false, false);
+        }
     }
 
     private ImageView mBlurBackground;
@@ -873,8 +881,8 @@ public class TagsActivity extends AppCompatActivity {
                             item.setGenre(meta.genre); changed = true;
                         }
                         
-                        // Download cover art if we have a releaseId and no existing cover art
-                        if (meta.releaseId != null && !meta.releaseId.isEmpty() && 
+                        // Download cover art to cache and stage it so Save writes it through SAF without touching disk early
+                        if (meta.releaseId != null && !meta.releaseId.isEmpty() &&
                             (item.getAlbumArtFilename() == null || item.getAlbumArtFilename().isEmpty() || !new java.io.File(item.getAlbumArtFilename()).exists())) {
                             java.io.File parentDir = new java.io.File(item.getPath()).getParentFile();
                             if (parentDir != null && parentDir.exists()) {
@@ -884,9 +892,22 @@ public class TagsActivity extends AppCompatActivity {
                                         item.setAlbumArtFilename(coverFile.getAbsolutePath());
                                         changed = true;
                                     }
-                                } else if (mbClient.downloadCoverArt(meta.releaseId, coverFile)) {
-                                    item.setAlbumArtFilename(coverFile.getAbsolutePath());
-                                    changed = true;
+                                } else {
+                                    java.io.File tempCover = null;
+                                    try {
+                                        tempCover = java.io.File.createTempFile("mb-autotag-", ".img", getCacheDir());
+                                        if (mbClient.downloadCoverArt(meta.releaseId, tempCover)) {
+                                            try (java.io.FileInputStream in = new java.io.FileInputStream(tempCover)) {
+                                                viewModel.stageArtwork(getCacheDir(), coverFile, in);
+                                            }
+                                            item.setAlbumArtFilename(coverFile.getAbsolutePath());
+                                            changed = true;
+                                        }
+                                    } catch (Exception e) {
+                                        Log.w(TAG, "Auto-tag cover download failed for " + item.getPath(), e);
+                                    } finally {
+                                        if (tempCover != null) tempCover.delete();
+                                    }
                                 }
                             }
                         }
@@ -901,6 +922,7 @@ public class TagsActivity extends AppCompatActivity {
                 if (isDestroyed() || isFinishing()) return;
                 if (fixed > 0) setDirty(true);
                 redisplayTag();
+                viewModel.bumpEditorRefresh();
                 stopProgressBar();
                 if (fixed > 0) {
                     Toast.makeText(this, getResources().getQuantityString(R.plurals.toast_auto_tagged_songs, fixed, fixed), Toast.LENGTH_SHORT).show();
@@ -1036,6 +1058,7 @@ public class TagsActivity extends AppCompatActivity {
                 if (isDestroyed() || isFinishing()) return;
                 if (changed) setDirty(true);
                 redisplayTag();
+                viewModel.bumpEditorRefresh();
                 if (coverStaged[0]) {
                     Track current = viewModel.displayTag.getValue();
                     if (current != null) loadImages(current);
@@ -1064,7 +1087,7 @@ public class TagsActivity extends AppCompatActivity {
     private void doFixThaiEncoding() {
         List<Track> items = getEditItems();
         if (items.isEmpty()) return;
-        
+        viewModel.applyEditorStateToDrafts(items);
         startProgressBar();
         
         CompletableFuture.supplyAsync(() -> {
@@ -1099,7 +1122,9 @@ public class TagsActivity extends AppCompatActivity {
         }).thenAccept(fixed -> {
             runOnUiThread(() -> {
                 if (isDestroyed() || isFinishing()) return;
+                if (fixed > 0) setDirty(true);
                 redisplayTag();
+                viewModel.bumpEditorRefresh();
                 stopProgressBar();
                 Toast.makeText(this, getResources().getQuantityString(R.plurals.toast_encoding_fixed_fields, fixed, fixed), Toast.LENGTH_SHORT).show();
             });
@@ -1236,12 +1261,10 @@ public class TagsActivity extends AppCompatActivity {
     private void doPlayAllTracks(List<Track> tracks) {
         if (tracks == null || tracks.isEmpty() || explainFollowedStream()) return;
         if (playbackService != null) {
-            playbackService.playSong(tracks.get(0));
-            if (playbackService.getQueueManager() != null && tracks.size() > 1) {
-                for (int i = 1; i < tracks.size(); i++) {
-                    playbackService.getQueueManager().addPlayingQueue(tracks.get(i));
-                }
+            if (playbackService.getQueueManager() != null) {
+                playbackService.getQueueManager().playFrom(tracks, tracks.get(0));
             }
+            playbackService.playSong(tracks.get(0));
             showPlayingSnackbar(getString(R.string.snackbar_playing_tracks, tracks.size()));
         } else {
             Toast.makeText(this, R.string.toast_playback_not_connected, Toast.LENGTH_SHORT).show();
@@ -1251,9 +1274,7 @@ public class TagsActivity extends AppCompatActivity {
     private void doQueueAllTracks(List<Track> tracks) {
         if (tracks == null || tracks.isEmpty()) return;
         if (playbackService != null && playbackService.getQueueManager() != null) {
-            for (Track t : tracks) {
-                playbackService.getQueueManager().addPlayingQueue(t);
-            }
+            playbackService.getQueueManager().enqueuePlayingQueue(tracks);
             Toast.makeText(this, getResources().getQuantityString(R.plurals.toast_added_songs_to_queue, tracks.size(), tracks.size()), Toast.LENGTH_SHORT).show();
         } else {
             Toast.makeText(this, R.string.toast_playback_not_connected, Toast.LENGTH_SHORT).show();
@@ -1265,6 +1286,7 @@ public class TagsActivity extends AppCompatActivity {
         if (items.isEmpty()) return;
 
         if (playbackService != null && playbackService.getQueueManager() != null) {
+            playbackService.getQueueManager().enqueuePlayingQueue(items);
             for (Track t : items) {
                 playbackService.getQueueManager().addPlayingQueue(t);
             }
@@ -1381,72 +1403,76 @@ public class TagsActivity extends AppCompatActivity {
 
     public void doSaveMediaItemsDirectly(@Nullable Runnable onComplete) {
         if (saveVisualState == SAVE_IN_PROGRESS) return;
+        List<Track> items = new ArrayList<>(getEditItems());
         // Tag writes to more than one file are Pro (Save, Smart Clean, Tidy Tags and From File all save here)
-        if (getEditItems().size() > 1
+        if (items.size() > 1
                 && !apincer.android.mmate.pro.ProGate.check(this, apincer.android.mmate.pro.ProFeature.BATCH_TAGS)) return;
-        if (activeFragment instanceof TagsEditorFragment fragment) {
-            if (onComplete != null) {
-                fragment.doSaveMediaItem(onComplete);
-            } else {
-                fragment.doSaveMediaItem();
-            }
-            return;
-        }
-
-        List<Track> items = getEditItems();
         if (items.isEmpty()) {
             if (onComplete != null) onComplete.run();
             return;
         }
+        if (!ensureWriteAccess(items, () -> doSaveMediaItemsDirectly(onComplete))) return;
+
+        // Always apply typed editorState edits on the main thread, regardless of active tab or rotation
+        viewModel.applyEditorStateToDrafts(items);
+        List<Track> itemsToSave = new ArrayList<>(items.size());
+        for (Track item : items) itemsToSave.add(item.copy());
 
         setSaveInProgress(true);
         startProgressBar();
-        int totalItems = items.size();
-        CompletableFuture.runAsync(() -> {
+        int totalItems = itemsToSave.size();
+        CompletableFuture.supplyAsync(() -> {
             int success = 0;
-            int failed = 0;
-            int count = 0;
+            List<String> failed = new ArrayList<>();
             try {
                 viewModel.commitArtwork();
             } catch (Exception e) {
-                runOnUiThread(() -> {
-                    stopProgressBar();
-                    setDirty(true);
-                    setSaveInProgress(false);
-                    Toast.makeText(this, R.string.toast_cover_art_save_failed, Toast.LENGTH_LONG).show();
-                });
-                return;
+                Log.e(TAG, "doSaveMediaItemsDirectly commitArtwork error", e);
+                for (Track t : itemsToSave) failed.add(new File(t.getPath()).getName());
+                return new android.util.Pair<>(0, failed);
             }
-            for (Track tag : items) {
+            for (int i = 0; i < itemsToSave.size(); i++) {
+                Track tag = itemsToSave.get(i);
+                boolean status;
                 try {
                     viewModel.applyArtworkToTrack(tag);
-                    boolean status = fileRepos != null && fileRepos.setMusicTag(tag);
-                    if (status) success++; else failed++;
+                    status = fileRepos != null && fileRepos.setMusicTag(tag);
                 } catch (Exception e) {
-                    failed++;
+                    status = false;
                     Log.e(TAG, "doSaveMediaItemsDirectly error for " + tag.getPath(), e);
                 }
-                count++;
-                final int current = count;
+                if (status) success++; else failed.add(new File(tag.getPath()).getName());
+                final int current = i + 1;
                 runOnUiThread(() -> updateProgressBar(current + "/" + totalItems));
             }
-            final int successCount = success;
-            final int failedCount = failed;
-            runOnUiThread(() -> {
+            return new android.util.Pair<>(success, failed);
+        }, MusicMateExecutors.getExecutorService()).whenComplete((result, exception) -> runOnUiThread(() -> {
+            int successCount = result != null ? result.first : 0;
+            List<String> failures = result != null ? result.second : new ArrayList<>();
+            if (exception != null && failures.isEmpty()) {
+                for (Track t : itemsToSave) failures.add(new File(t.getPath()).getName());
+            }
+            int failedCount = exception != null ? itemsToSave.size() : failures.size();
+            boolean allSaved = viewModel.recordSaveResult(successCount, failedCount);
+            if (successCount > 0) setSaved(true);
+            setDirty(!allSaved);
+            completeSaveFeedback(allSaved && successCount > 0);
+            if (!isDestroyed()) {
                 stopProgressBar();
-                boolean allSaved = viewModel.recordSaveResult(successCount, failedCount);
-                if (successCount > 0) setSaved(true);
-                setDirty(!allSaved);
-                completeSaveFeedback(allSaved && successCount > 0);
-                redisplayTag();
-                if (failedCount == 0) {
+                if (allSaved) {
+                    redisplayTag();
                     Toast.makeText(this, getResources().getQuantityString(R.plurals.toast_saved_songs, successCount, successCount), Toast.LENGTH_SHORT).show();
+                    if (onComplete != null) onComplete.run();
                 } else {
-                    Toast.makeText(this, getResources().getQuantityString(R.plurals.toast_saved_songs_some_failed, successCount, successCount, failedCount), Toast.LENGTH_SHORT).show();
+                    new MaterialAlertDialogBuilder(this)
+                            .setTitle("Some tags weren’t saved")
+                            .setMessage("Saved " + successCount + " of " + totalItems + ". Your edits are retained.\n\n" + String.join("\n", failures))
+                            .setPositiveButton("Retry", (d, w) -> doSaveMediaItemsDirectly(onComplete))
+                            .setNegativeButton("Keep editing", null)
+                            .show();
                 }
-                if (allSaved && onComplete != null) onComplete.run();
-            });
-        }, MusicMateExecutors.getExecutorService());
+            }
+        }));
     }
 
     private void doSaveAndFinishDirectly() {
@@ -1520,8 +1546,9 @@ public class TagsActivity extends AppCompatActivity {
         }).thenAccept(msg -> {
             runOnUiThread(() -> {
                 if (isDestroyed() || isFinishing()) return;
-                redisplayTag();
                 setDirty(true);
+                redisplayTag();
+                viewModel.bumpEditorRefresh();
                 stopProgressBar();
                 Toast.makeText(this, msg, Toast.LENGTH_SHORT).show();
             });
@@ -1538,6 +1565,9 @@ public class TagsActivity extends AppCompatActivity {
     public void doExtractEmbedCoverart() {
         List<Track> items = new ArrayList<>(getEditItems());
         if (items.isEmpty()) return;
+        if (items.size() > 1
+                && !apincer.android.mmate.pro.ProGate.check(this, apincer.android.mmate.pro.ProFeature.BATCH_TAGS)) return;
+        if (!ensureWriteAccess(items, this::doExtractEmbedCoverart)) return;
         boolean replacesCover = false;
         for (Track tag : items) {
             File parent = new File(tag.getPath()).getParentFile();
@@ -1569,6 +1599,7 @@ public class TagsActivity extends AppCompatActivity {
         }).thenAccept(extracted -> runOnUiThread(() -> {
             if (isDestroyed() || isFinishing()) return;
             stopProgressBar();
+            viewModel.bumpTechnicalRefresh();
             Track current = viewModel.displayTag.getValue();
             if (current != null) loadImages(current);
             String message = extracted == 0 ? getString(R.string.toast_no_embedded_cover_art)
@@ -1586,6 +1617,7 @@ public class TagsActivity extends AppCompatActivity {
         if (items.isEmpty()) return;
         if (items.size() > 1
                 && !apincer.android.mmate.pro.ProGate.check(this, apincer.android.mmate.pro.ProFeature.BATCH_TAGS)) return;
+        if (!ensureWriteAccess(items, this::doRemoveEmbedCoverart)) return;
         showDestructiveDialog(new MaterialAlertDialogBuilder(this, com.google.android.material.R.style.ThemeOverlay_Material3_MaterialAlertDialog)
                 .setTitle("Remove embedded cover art?")
                 .setMessage(items.size() == 1
@@ -1611,6 +1643,7 @@ public class TagsActivity extends AppCompatActivity {
         }).thenAccept(removed -> runOnUiThread(() -> {
             if (isDestroyed() || isFinishing()) return;
             redisplayTag();
+            viewModel.bumpTechnicalRefresh();
             stopProgressBar();
             String message = removed == items.size() ? getString(R.string.toast_cover_art_removed)
                     : getResources().getQuantityString(R.plurals.toast_cover_art_removed_some, items.size(), removed, items.size());
@@ -2192,31 +2225,77 @@ public class TagsActivity extends AppCompatActivity {
                 }
             });
 
+    private @Nullable Runnable pendingFolderGrantAction;
+    private @Nullable String pendingFolderGrantTarget;
+    private final androidx.activity.result.ActivityResultLauncher<android.content.Intent> folderGrantLauncher =
+            registerForActivityResult(new androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult(), result -> {
+                String granted = MusicFolderAccess.grantedPath(result);
+                Runnable retry = pendingFolderGrantAction;
+                String target = pendingFolderGrantTarget;
+                pendingFolderGrantAction = null;
+                pendingFolderGrantTarget = null;
+                if (granted == null) return;
+                if (target != null && !MusicFolderAccess.covers(granted, target)) {
+                    Toast.makeText(this, getString(R.string.directories_grant_mismatch,
+                            apincer.android.mmate.ui.compose.MusicFoldersDialogKt.readableFolderPath(target)), Toast.LENGTH_LONG).show();
+                    return;
+                }
+                if (retry != null) retry.run();
+            });
+
+    private boolean ensureWriteAccess(List<Track> items, Runnable retry) {
+        List<String> paths = new ArrayList<>(items.size());
+        for (Track t : items) if (t != null && t.getPath() != null) paths.add(t.getPath());
+        String missing = MusicFolderAccess.firstUnwritableFolder(this, paths);
+        if (missing == null) return true;
+        pendingFolderGrantTarget = missing;
+        pendingFolderGrantAction = retry;
+        MusicFolderAccess.askForFolderAccess(this, missing, folderGrantLauncher);
+        return false;
+    }
+
     public void doMoveMediaItems() {
         if (!apincer.android.mmate.pro.ProGate.check(this, apincer.android.mmate.pro.ProFeature.ORGANIZE)) return;
         if (!MusicFolderAccess.hasOrganizeAccess(this)) {
             MusicFolderAccess.askForOrganizeAccess(this, organizeGrantLauncher);
             return;
         }
+        if (!ensureWriteAccess(getEditItems(), this::doMoveMediaItems)) return;
         startProgressBar();
 
-        operationTask.moveFiles(getApplicationContext(), getEditItems(), new FileOperationTask.ProgressCallback() {
-            boolean closeScreen = false;
+        List<Track> items = new ArrayList<>(getEditItems());
+        List<Track> succeeded = java.util.Collections.synchronizedList(new ArrayList<>());
+        List<String> failed = java.util.Collections.synchronizedList(new ArrayList<>());
+        operationTask.moveFiles(getApplicationContext(), items, new FileOperationTask.ProgressCallback() {
             @Override
             public void onProgress(Track tag, int progress, String status) {
-                if(playbackService != null && tag.equals(playbackService.getNowPlayingSong())) {
-                    closeScreen = true;
+                if ("Done".equals(status)) {
+                    succeeded.add(tag);
+                } else if (FileOperationTask.isFailureStatus(status)) {
+                    failed.add(new File(tag.getPath()).getName());
                 }
-                updateProgressBar(status + ": " + tag.getSimpleName());
+                runOnUiThread(() -> updateProgressBar(status + ": " + tag.getSimpleName()));
             }
 
             @Override
             public void onComplete() {
-                operationTask.measureDR(getApplicationContext(), getEditItems(), new FileOperationTask.ProgressCallback() {
+                if (succeeded.isEmpty()) {
+                    runOnUiThread(() -> {
+                        if (isDestroyed()) return;
+                        stopProgressBar();
+                        new MaterialAlertDialogBuilder(TagsActivity.this, R.style.AlertDialogTheme)
+                                .setTitle("Some files weren’t moved")
+                                .setMessage(failed.size() + " of " + items.size() + " files failed:\n" + String.join("\n", failed))
+                                .setPositiveButton(android.R.string.ok, null)
+                                .show();
+                    });
+                    return;
+                }
+                operationTask.measureDR(getApplicationContext(), succeeded, new FileOperationTask.ProgressCallback() {
                     @Override
                     public void onProgress(Track tag, int progress, String status) {
                         Log.d(TAG, "Mastering analysis: " + tag.getSimpleName() + " -> " + status);
-                        updateProgressBar(status + ": " + tag.getSimpleName());
+                        runOnUiThread(() -> updateProgressBar(status + ": " + tag.getSimpleName()));
                     }
 
                     @Override
@@ -2226,10 +2305,13 @@ public class TagsActivity extends AppCompatActivity {
                             if (isDestroyed()) return;
                             stopProgressBar();
                             setSaved(true);
-                            if (closeScreen) {
-                                finish(); // back to prev activity
-                            } else {
-                                viewModel.reloadPersistedTags();
+                            viewModel.reloadPersistedTags();
+                            if (!failed.isEmpty()) {
+                                new MaterialAlertDialogBuilder(TagsActivity.this, R.style.AlertDialogTheme)
+                                        .setTitle("Some files weren’t moved")
+                                        .setMessage(failed.size() + " of " + items.size() + " files failed:\n" + String.join("\n", failed))
+                                        .setPositiveButton(android.R.string.ok, null)
+                                        .show();
                             }
                         });
                     }

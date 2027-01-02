@@ -67,7 +67,8 @@ data class TechData(
 @Composable
 fun TagsTechnicalPage(
     track: Track,
-    fileRepos: FileRepository
+    fileRepos: FileRepository,
+    refreshVersion: Int = 0
 ) {
     val context = LocalContext.current
     val scrollState = rememberScrollState()
@@ -77,7 +78,8 @@ fun TagsTechnicalPage(
     // Read tags asynchronously on IO thread to prevent UI frame drops
     val techData by androidx.compose.runtime.produceState(
         initialValue = TechData("Loading technical diagnostics...", CoverArtInfo(), emptyList(), null),
-        key1 = track.path
+        key1 = track.path,
+        key2 = refreshVersion
     ) {
         value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             val defaultTrack = track.copy()

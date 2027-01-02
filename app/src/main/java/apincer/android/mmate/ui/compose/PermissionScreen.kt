@@ -104,13 +104,16 @@ fun PermissionScreen(
                 Spacer(modifier = Modifier.height(32.dp))
 
                 // Permission Cards
+                val context = androidx.compose.ui.platform.LocalContext.current
+                val allFiles = androidx.compose.runtime.remember(context) { apincer.music.core.provider.StorageMode.usesAllFilesAccess(context) }
                 PermissionItem(
                     iconRes = R.drawable.round_sd_storage_24,
-                    title = stringResource(R.string.permission_storage_title),
+                    title = if (allFiles) stringResource(R.string.permission_storage_title) else "Music Library Access",
                     requirementText = stringResource(R.string.permission_required),
-                    desc = stringResource(R.string.permission_storage_description),
+                    desc = if (allFiles) stringResource(R.string.permission_storage_description)
+                        else "Allow MusicMate to find and play music files on your device. You choose folders separately when editing tags or organizing.",
                     granted = systemAccess.hasStorageAccess,
-                    actionText = stringResource(R.string.action_open_storage_settings),
+                    actionText = if (allFiles) stringResource(R.string.action_open_storage_settings) else "Allow access",
                     focused = focusedCapability == SystemAccessCapability.STORAGE,
                     onClick = onStorageAccessClick
                 )
@@ -212,16 +215,18 @@ private fun PermissionItem(
                     fontSize = 12.sp,
                     lineHeight = 16.sp
                 )
-                Spacer(modifier = Modifier.height(10.dp))
-                TextButton(
-                    onClick = onClick,
-                    contentPadding = PaddingValues(horizontal = 0.dp, vertical = 4.dp)
-                ) {
-                    Text(
-                        text = actionText,
-                        color = MusicMateDesignTokens.Brand.Gold,
-                        fontWeight = FontWeight.SemiBold
-                    )
+                if (!granted) {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    TextButton(
+                        onClick = onClick,
+                        contentPadding = PaddingValues(horizontal = 0.dp, vertical = 4.dp)
+                    ) {
+                        Text(
+                            text = actionText,
+                            color = MusicMateDesignTokens.Brand.Gold,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
                 }
             }
         }

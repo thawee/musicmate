@@ -196,8 +196,8 @@ public class ReplayGainManager {
 
         double linearScale = Math.pow(10.0, (gainDb + targetOffsetDb + preAmpDb) / 20.0);
 
-        // With the guard, the loudest sample may reach but not pass the limiter threshold; without it, only lower
-        double ceiling = preventClipping ? Math.min(LIMITER_THRESHOLD / peak, MAX_BOOST) : 1.0;
+        // With the guard, cap boost so the loudest sample stays below the limiter threshold; without it, allow up to MAX_BOOST
+        double ceiling = preventClipping ? Math.min(LIMITER_THRESHOLD / peak, MAX_BOOST) : MAX_BOOST;
         return new Leveling(Leveling.Kind.APPLIED, (float) Math.max(0.01, Math.min(linearScale, ceiling)), album);
     }
 

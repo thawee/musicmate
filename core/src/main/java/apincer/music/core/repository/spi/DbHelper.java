@@ -144,6 +144,7 @@ public interface DbHelper {
 
     default String getSmartQueueState() { return ""; }
     default void saveSmartQueueState(String state) { }
+    default void updateFileLastModified(String path, long lastModified) { }
     default void recordListeningEvent(apincer.music.core.playback.ListeningHistoryTracker.Event event) { }
     default List<Track> findUnplayed() { return java.util.Collections.emptyList(); }
     default List<Track> findRediscover(long cutoffMs) { return java.util.Collections.emptyList(); }

@@ -2,6 +2,8 @@ package apincer.android.mmate.ui.compose
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.adaptive.ExperimentalMaterial3AdaptiveApi
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
 import androidx.compose.material3.adaptive.layout.calculatePaneScaffoldDirective
@@ -29,6 +31,7 @@ internal fun MainOverlayHost(
     navigationState: MainNavigationState,
     state: MainScaffoldState,
     callbacks: MainScaffoldCallbacks?,
+    isDrawerOpen: Boolean = false,
     libraryContent: @Composable () -> Unit,
 ) {
     // Layoutlib previews do not install a navigation-event owner, so render the root directly.
@@ -81,8 +84,22 @@ internal fun MainOverlayHost(
             }
         }
     )
+    val overlayRoute = navigationState.overlayRoute
+    val showHostHere = overlayRoute is MainRoute.StudioConsole ||
+        (useSupportingPane && overlayRoute is MainRoute.MusicCenter)
+    if (showHostHere) {
+        androidx.compose.foundation.layout.Box(modifier = androidx.compose.ui.Modifier.fillMaxSize()) {
+            PlaybackMessageHost(
+                state = state,
+                modifier = androidx.compose.ui.Modifier
+                    .align(androidx.compose.ui.Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(bottom = 16.dp)
+            )
+        }
+    }
     BackHandler(
-        enabled = useSupportingPane && navigationState.overlayRoute is MainRoute.MusicCenter
+        enabled = useSupportingPane && navigationState.overlayRoute is MainRoute.MusicCenter && !isDrawerOpen
     ) {
         navigationState.dismissMusicCenter()
     }

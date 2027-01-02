@@ -88,11 +88,24 @@ class DriveSpeed(context: Context, private val events: Consumer<String>) {
     private val worker = Executors.newSingleThreadExecutor()
     private var playing = false
     private var carRoute = false
+    private var lastRoutedDevices: List<AudioDeviceInfo> = emptyList()
     private var testCarRoute = false
     private var listening = false
     private var curve = DriveCurve()
     private val listener = LocationListener { onFix(it) }
+    private val handshakeListener: () -> Unit = {
+        synchronized(this) {
+            if (lastRoutedDevices.isNotEmpty()) {
+                carRoute = CarRoute.reachesCar(CarRoute.ofDevices(lastRoutedDevices), CarHandshake.last(app)?.address)
+                update()
+            }
+        }
+    }
     private var lastNote: String? = null
+
+    init {
+        CarHandshake.addOnRecorded(handshakeListener)
+    }
 
     @Synchronized
     fun onPlaying(playing: Boolean) {
@@ -102,6 +115,7 @@ class DriveSpeed(context: Context, private val events: Consumer<String>) {
 
     @Synchronized
     fun onRoute(routed: List<AudioDeviceInfo>) {
+        lastRoutedDevices = routed.toList()
         carRoute = CarRoute.reachesCar(CarRoute.ofDevices(routed), CarHandshake.last(app)?.address)
         update()
     }
@@ -122,6 +136,7 @@ class DriveSpeed(context: Context, private val events: Consumer<String>) {
 
     @Synchronized
     fun release() {
+        CarHandshake.removeOnRecorded(handshakeListener)
         stop("released")
         worker.shutdown()
     }

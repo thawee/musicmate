@@ -266,7 +266,7 @@ public class MediaServerHubImpl implements MediaServerHub {
             }
             if (!NetworkUtils.isServerNetworkAvailable()) {
                 Log.i(TAG, "No Wi-Fi or hotspot yet → the server starts when one appears");
-                serverStatus.setValue(ServerStatus.ERROR);
+                serverStatus.setValue(ServerStatus.STOPPED);
                 return;
             }
             state = State.STARTING;
@@ -371,6 +371,10 @@ public class MediaServerHubImpl implements MediaServerHub {
         runOnUpnpThread(() -> {
             try {
                 stopPeriodicDiscovery();
+                unsubscribeIfNeeded();
+                stopPolling();
+                cancelPauseTimeout();
+                livenessMisses.clear();
                 // ✅ Do NOT call stopNetworkMonitoring() here — the callback must stay
                 //    alive across stop/start cycles to enable WiFi-loss auto-recovery.
 
@@ -382,6 +386,7 @@ public class MediaServerHubImpl implements MediaServerHub {
                 currentRenderer = null;
                 currentRendererId = null;
                 currentAVTransport = null;
+                notifyRenderersChanged();
 
                 Log.i(TAG, "UPnP stopped");
 
@@ -405,8 +410,13 @@ public class MediaServerHubImpl implements MediaServerHub {
      */
     public void restart() {
         synchronized (stateLock) {
-            if (state == State.STARTING || state == State.STOPPING) {
-                Log.d(TAG, "Restart ignored/deferred, state=" + state);
+            if (state == State.STARTING) {
+                Log.d(TAG, "Restart ignored, state=" + state);
+                return;
+            }
+            if (state == State.STOPPING) {
+                startAfterStop = wantRunning;
+                Log.d(TAG, "Restart deferred until stop completes");
                 return;
             }
             state = State.STARTING;
@@ -417,6 +427,10 @@ public class MediaServerHubImpl implements MediaServerHub {
             Log.i(TAG, "Restarting UPnP Server stack for updated network interface...");
             try {
                 stopPeriodicDiscovery();
+                unsubscribeIfNeeded();
+                stopPolling();
+                cancelPauseTimeout();
+                livenessMisses.clear();
                 if (upnpService != null) {
                     try { sendByebye(); } catch (Exception ignored) {}
                     shutdownUpnp();
